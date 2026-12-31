@@ -1,7 +1,14 @@
     // ============================================================================
     // 12. 存檔系統 (localStorage) 與更新內容視窗
     // ============================================================================
-    const TPZ_SAVE_KEY = 'tpz-save-v1';
+    const TPZ_SAVE_KEY = 'tpz-save-v1'; // 舊版單欄，遷移為自動欄
+    const TPZ_SAVE_SLOTS = [
+      { id: 'auto', label: '自動存檔', key: 'tpz-save-auto' },
+      { id: 'slot1', label: '存檔欄 1', key: 'tpz-save-slot1' },
+      { id: 'slot2', label: '存檔欄 2', key: 'tpz-save-slot2' },
+      { id: 'slot3', label: '存檔欄 3', key: 'tpz-save-slot3' }
+    ];
+    function saveSlotKey(slotId) { const s = TPZ_SAVE_SLOTS.find(x => x.id === slotId); return s ? s.key : 'tpz-save-auto'; }
 
     function formatSaveTimestamp(isoStr) {
       try {
@@ -81,18 +88,20 @@
       };
     }
 
-    function saveGame(reason = 'auto') {
+    function saveGame(reason = 'auto', slotId = 'auto', saveName = '') {
       try {
         if (!GameState || GameState.screen !== 'enclave') return false;
         if (!Array.isArray(GameState.survivors) || GameState.survivors.length === 0) return false;
         const payload = buildSavePayload();
         payload.reason = reason;
+        payload.slotId = slotId;
+        payload.saveName = saveName || '';
         const json = safeStringifyState(payload);
         if (!json) {
           console.warn('[TPZ Save] 序列化結果為空，已略過存檔。');
           return false;
         }
-        localStorage.setItem(TPZ_SAVE_KEY, json);
+        localStorage.setItem(saveSlotKey(slotId), json);
         return true;
       } catch (err) {
         console.warn('[TPZ Save] 存檔失敗（不影響遊戲進行）：', err);
@@ -100,9 +109,10 @@
       }
     }
 
-    function readSaveData() {
+    function readSaveData(slotId = 'auto') {
       try {
-        const raw = localStorage.getItem(TPZ_SAVE_KEY);
+        let raw = localStorage.getItem(saveSlotKey(slotId));
+        if (!raw && slotId === 'auto') raw = localStorage.getItem(TPZ_SAVE_KEY);
         if (!raw) return null;
         const payload = JSON.parse(raw);
         if (!payload || typeof payload !== 'object' || !payload.state) return null;
@@ -114,9 +124,10 @@
       }
     }
 
-    function deleteSave() {
+    function deleteSave(slotId = 'auto') {
       try {
-        localStorage.removeItem(TPZ_SAVE_KEY);
+        localStorage.removeItem(saveSlotKey(slotId));
+        if (slotId === 'auto') localStorage.removeItem(TPZ_SAVE_KEY);
         return true;
       } catch (err) {
         console.warn('[TPZ Save] 刪除存檔失敗：', err);
@@ -244,8 +255,8 @@
       switchScreen('enclave');
     }
 
-    function loadGame() {
-      const payload = readSaveData();
+    function loadGame(slotId = 'auto') {
+      const payload = readSaveData(slotId);
       if (!payload) {
         console.warn('[TPZ Save] 找不到有效存檔。');
         renderSaveBanner();
@@ -263,58 +274,67 @@
     function renderSaveBanner() {
       const container = document.getElementById('saveSlotBanner');
       if (!container) return;
-      const payload = readSaveData();
-      if (!payload) {
-        container.classList.add('hidden');
-        container.innerHTML = '';
-        return;
-      }
-      const dayNum = payload.state.day || 1;
-      const timeLabel = payload.savedAtText || formatSaveTimestamp(payload.savedAt);
-      const verLabel = payload.version ? `v${payload.version}` : '';
-      const biteCount = Array.isArray(payload.state.biteDeck) ? payload.state.biteDeck.length : '?';
-
+      const rows = TPZ_SAVE_SLOTS.map(slot => ({ slot, payload: readSaveData(slot.id) })).filter(r => r.payload);
+      if (!rows.length) { container.classList.add('hidden'); container.innerHTML = ''; return; }
       container.classList.remove('hidden');
       container.innerHTML = `
-        <div class="dark-panel rounded-xl p-4 sm:p-5 border-l-4 border-l-emerald-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-mono-tech px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-300 font-bold">SAVED GAME // 偵測到存檔</span>
-              ${verLabel ? `<span class="text-[10px] font-mono-tech text-gray-400">${verLabel}</span>` : ''}
+        <div class="dark-panel rounded-xl p-4 sm:p-5 border-l-4 border-l-emerald-600 space-y-3">
+          <span class="text-xs font-mono-tech px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-300 font-bold">SAVED GAME // 偵測到存檔</span>
+          ${rows.map(({ slot, payload }) => `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800/60 pb-2">
+            <div>
+              <p class="text-sm font-bold text-white">${slot.label}${payload.saveName ? '：' + payload.saveName : ''} <span class="text-[10px] font-mono-tech text-gray-400">v${payload.version || ''}</span></p>
+              <p class="text-xs text-gray-300">第${payload.state.day || 1}天・${payload.savedAtText || formatSaveTimestamp(payload.savedAt)}｜據點：${(payload.state.enclave && payload.state.enclave.name) || '未知'}｜成員 ${payload.state.survivors.filter(x => !x.broken).length} 人｜咬傷牌庫 ${Array.isArray(payload.state.biteDeck) ? payload.state.biteDeck.length : '?'}/15</p>
             </div>
-            <p class="text-xs text-gray-300 mt-1.5">
-              據點：${(payload.state.enclave && payload.state.enclave.name) || '未知據點'}
-              ｜ 成員 ${payload.state.survivors.filter(s => !s.broken).length} 人
-              ｜ 咬傷牌庫 ${biteCount}/15
-            </p>
-            <p class="text-[11px] text-gray-500 mt-0.5">若下方開始新遊戲並進入據點，將自動覆寫此存檔。</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button id="btnContinueSave" type="button" class="px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm transition shadow-lg shadow-emerald-950/50">
-              ▶ 繼續遊戲（第${dayNum}天・${timeLabel}）
-            </button>
-            <button id="btnDeleteSave" type="button" class="px-3 py-2.5 rounded-lg bg-[#1c232d] hover:bg-red-950 border border-[#3a4556] hover:border-red-700 text-gray-300 hover:text-red-300 font-bold text-xs transition">
-              🗑 刪除存檔
-            </button>
-          </div>
-        </div>
-      `;
-
-      document.getElementById('btnContinueSave').onclick = () => {
-        if (typeof SoundFX !== 'undefined') SoundFX.click();
-        loadGame();
-      };
-
-      document.getElementById('btnDeleteSave').onclick = () => {
+            <div class="flex gap-2 shrink-0">
+              <button data-load-slot="${slot.id}" class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm transition">▶ 繼續遊戲</button>
+              <button data-delete-slot="${slot.id}" class="px-3 py-2 rounded-lg bg-[#1c232d] hover:bg-red-950 border border-[#3a4556] text-gray-300 font-bold text-xs transition">🗑 刪除</button>
+            </div>
+          </div>`).join('')}
+          <p class="text-[11px] text-gray-500">開始新遊戲並進入據點後，將覆寫自動存檔欄，手動欄不受影響。</p>
+        </div>`;
+      container.querySelectorAll('[data-load-slot]').forEach(b => b.onclick = () => { if (typeof SoundFX !== 'undefined') SoundFX.click(); loadGame(b.dataset.loadSlot); });
+      container.querySelectorAll('[data-delete-slot]').forEach(b => b.onclick = () => {
         if (typeof SoundFX !== 'undefined') SoundFX.click();
         if (!confirm('確定要刪除這筆存檔嗎？刪除後將無法復原。')) return;
-        deleteSave();
-        renderSaveBanner();
-      };
+        deleteSave(b.dataset.deleteSlot); renderSaveBanner();
+      });
+    }
+
+    function openManualSaveModal() {
+      if (!GameState || GameState.screen !== 'enclave') {
+        showModal(`<div class="space-y-3"><h3 class="text-lg font-black text-white">💾 存檔</h3><p class="text-sm text-gray-300">據點階段才能存檔（遠征進行中不存）。</p><div class="flex justify-end"><button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-red-700 text-white font-bold text-xs">關閉</button></div></div>`);
+        return;
+      }
+      const manual = TPZ_SAVE_SLOTS.filter(s => s.id !== 'auto');
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-700 pb-2">
+            <h3 class="text-lg font-black text-white">💾 手動存檔</h3>
+            <button onclick="closeModal()" class="text-gray-400 hover:text-white px-2">✕</button>
+          </div>
+          <input id="manualSaveName" type="text" maxlength="24" placeholder="存檔命名（可留空）" class="w-full bg-[#0e131a] border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100">
+          <div class="space-y-2">
+            ${manual.map(slot => { const p = readSaveData(slot.id); return `
+            <button data-save-slot="${slot.id}" class="w-full text-left px-4 py-3 rounded-lg bg-[#161b22] hover:bg-[#1f2630] border border-[#2e3744] transition">
+              <span class="font-bold text-white text-sm">${slot.label}</span>
+              <span class="block text-xs text-gray-400">${p ? `第${p.state.day || 1}天・${p.savedAtText || ''}${p.saveName ? '・' + p.saveName : ''}（將覆寫）` : '空欄'}</span>
+            </button>`; }).join('')}
+          </div>
+        </div>`);
+      document.querySelectorAll('[data-save-slot]').forEach(b => b.onclick = () => {
+        const name = (document.getElementById('manualSaveName') || {}).value || '';
+        if (saveGame('manual', b.dataset.saveSlot, name.trim())) { closeModal(); }
+      });
     }
 
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
+      {
+        version: 'v0.1.5',
+        title: '多存檔欄',
+        items: ['存檔改為 1 自動欄＋3 手動欄，手動存檔可命名（可留空）；自動存檔只覆寫自動欄。']
+      },
       {
         version: 'v0.1.4',
         title: '手動存檔按鈕',
@@ -357,16 +377,7 @@
 
     const btnManualSave = document.getElementById('btnManualSave');
     if (btnManualSave) {
-      btnManualSave.onclick = () => {
-        if (typeof SoundFX !== 'undefined') SoundFX.click();
-        if (saveGame('manual')) {
-          btnManualSave.textContent = '✅ 已存檔';
-          setTimeout(() => { btnManualSave.textContent = '💾 存檔'; }, 1500);
-        } else {
-          btnManualSave.textContent = '⚠️ 據點階段才能存';
-          setTimeout(() => { btnManualSave.textContent = '💾 存檔'; }, 1500);
-        }
-      };
+      btnManualSave.onclick = () => { if (typeof SoundFX !== 'undefined') SoundFX.click(); openManualSaveModal(); };
     }
 
     const btnChangelog = document.getElementById('btnShowChangelog');
