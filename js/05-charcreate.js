@@ -207,14 +207,33 @@
       // 若是警察背景開局，車庫額外停放一輛警用巡邏車！
       if (past.id === 'cop') {
         GameState.vehicles.push({ id: 'veh_cop', ...VEHICLE_SPECS.police_car, broken: false });
-        GameState.enclave.fuel += 2;
       }
 
-      GameState.enclave.food = choice.resources.food;
-      GameState.enclave.water = choice.resources.water;
-      GameState.enclave.meds = choice.resources.meds;
-      GameState.enclave.defense = choice.resources.defense;
-      if (choice.extraGear) GameState.enclave.gearPoints += choice.extraGear;
+      const kit = STARTING_KITS[past.id] || { food: 3, water: 3, meds: 0, defense: 0, fuel: 0, gearPoints: 2 };
+      let foodVal = kit.food;
+      let waterVal = kit.water;
+      let medsVal = kit.meds;
+      let defenseVal = kit.defense;
+      let fuelVal = kit.fuel;
+      let gearVal = kit.gearPoints;
+
+      if (choice.ally) {
+        foodVal += 1;
+        waterVal += 1;
+      } else {
+        foodVal += 3;
+        waterVal += 3;
+        medsVal += 1;
+      }
+
+      if (choice.extraGear) gearVal += choice.extraGear;
+
+      GameState.enclave.food = foodVal;
+      GameState.enclave.water = waterVal;
+      GameState.enclave.meds = medsVal;
+      GameState.enclave.defense = defenseVal;
+      GameState.enclave.fuel = fuelVal;
+      GameState.enclave.gearPoints = gearVal;
       recordMilestone(hero, 'maxPop', GameState.survivors.length, true);
       GameState.selectedExpeditionIds = GameState.survivors.map(s => s.id);
       GameState.selectedPresentPcId = 'hero';

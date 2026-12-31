@@ -335,6 +335,12 @@
       if (newlyUnlocked.length > 0) {
         SoundFX.triumph();
         newlyUnlocked.forEach(p => {
+          if (!pc.presentId) {
+            pc.presentId = p.id;
+            if (typeof addEnclaveLog === 'function') {
+              addEnclaveLog(`🌟 ${pc.name} 覺醒身分【${p.name}】並自動裝配（可在 Present 分頁更換）`, 'text-amber-300 font-bold');
+            }
+          }
           const msg = `🌟 【${pc.name} 覺醒 Present！】解鎖個人專屬轉職卡「${p.name} (${p.en})」— ${p.effect}`;
           addEnclaveLog(msg, 'text-amber-300 font-black');
           if (GameState.screen === 'expedition') appendExpLog(msg, 'text-amber-300 font-black');

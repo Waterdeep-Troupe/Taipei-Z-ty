@@ -135,7 +135,7 @@
       const pool = GameState.locationPools && GameState.locationPools[loc.id];
       const usedKg = getCurrentCarryKg(exp.loot);
       let remainingKg = Math.max(0, Math.round((exp.maxCarry - usedKg) * 10) / 10);
-      const roundWeightCap = Math.round((exp.maxCarry * coeff) * 1000) / 1000;
+      const roundWeightCap = Math.round((exp.maxCarry * coeff * LOOT_ROUND_SCALE) * 1000) / 1000;
       let roundBudget = Math.min(remainingKg, roundWeightCap);
 
       const gained = { food: 0, water: 0, meds: 0, fuel: 0, defense: 0 };

@@ -164,22 +164,31 @@
 
               <!-- 四維屬性 -->
               <div class="grid grid-cols-4 gap-1.5 mt-2.5 text-center font-mono-tech">
-                <div class="bg-[#0e1218] rounded py-1 border border-[#232b36]">
-                  <div class="text-[10px] text-gray-400">狠勁</div>
-                  <div class="text-sm font-bold text-red-400">${getEffectiveStat(s, 'savagery')}</div>
-                </div>
-                <div class="bg-[#0e1218] rounded py-1 border border-[#232b36]">
-                  <div class="text-[10px] text-gray-400">情義</div>
-                  <div class="text-sm font-bold text-sky-400">${getEffectiveStat(s, 'soul')}</div>
-                </div>
-                <div class="bg-[#0e1218] rounded py-1 border border-[#232b36]">
-                  <div class="text-[10px] text-gray-400">膽識</div>
-                  <div class="text-sm font-bold text-amber-400">${getEffectiveStat(s, 'steel')}</div>
-                </div>
-                <div class="bg-[#0e1218] rounded py-1 border border-[#232b36]">
-                  <div class="text-[10px] text-gray-400">求生</div>
-                  <div class="text-sm font-bold text-emerald-400">${getEffectiveStat(s, 'survival')}</div>
-                </div>
+                ${['savagery', 'soul', 'steel', 'survival'].map(k => {
+                  const baseVal = s.stats[k] || 1;
+                  const wBonus = (k === 'savagery' && s.equip && s.equip.weapon && EQUIPMENT_CATALOG[s.equip.weapon]) ? (EQUIPMENT_CATALOG[s.equip.weapon].fightBonus || 0) : 0;
+                  const aBonus = (k === 'steel' && s.equip && s.equip.armor && EQUIPMENT_CATALOG[s.equip.armor]) ? (EQUIPMENT_CATALOG[s.equip.armor].steelBonus || 0) : 0;
+                  const pMod = (s.presentId && PRESENT_CARDS.find(p => p.id === s.presentId)?.statMod?.[k]) || 0;
+                  const tMod = s.traumas.reduce((sum, t) => sum + (t.mod?.[k] || 0), 0);
+                  const bittenBonus = s.bitten ? 2 : 0;
+                  const armedBonus = (k === 'savagery' && s.armedBuff) ? 1 : 0;
+                  const equipZ = wBonus + aBonus;
+                  const presentZ = pMod + tMod + bittenBonus + armedBonus;
+                  const eff = getEffectiveStat(s, k);
+                  const parts = [];
+                  parts.push(`基礎${baseVal}`);
+                  if (equipZ !== 0) parts.push(`裝備${equipZ > 0 ? '+' : ''}${equipZ}`);
+                  if (presentZ !== 0) parts.push(`身分${presentZ > 0 ? '+' : ''}${presentZ}`);
+                  const detailStr = (equipZ === 0 && presentZ === 0) ? `基礎${baseVal}` : parts.join('+');
+                  const colorCls = k === 'savagery' ? 'text-red-400' : k === 'soul' ? 'text-sky-400' : k === 'steel' ? 'text-amber-400' : 'text-emerald-400';
+    const labelStr = k === 'savagery' ? '狠勁' : k === 'soul' ? '情義' : k === 'steel' ? '膽識' : '求生';
+                  return `
+                    <div class="bg-[#0e1218] rounded py-1 border border-[#232b36]" title="${detailStr}">
+                      <div class="text-[10px] text-gray-400">${labelStr === 'text-sky-400' ? '情義' : labelStr}</div>
+                      <div class="text-sm font-bold ${colorCls}">${eff} <span class="text-[9px] text-gray-400 font-normal">(${detailStr})</span></div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
 
               ${equipBar}

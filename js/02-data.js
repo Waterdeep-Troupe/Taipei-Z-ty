@@ -266,7 +266,14 @@
       }
     };
 
-    // 16 張官方 Trauma 創傷卡 (完整雙面效果：負面限制 vs 能力加成與清壓條件)
+    const STARTING_KITS = {
+      teenager: { food: 3, water: 3, meds: 0, defense: 0, fuel: 0, gearPoints: 2 },
+      cop: { food: 4, water: 4, meds: 1, defense: 2, fuel: 2, gearPoints: 2 },
+      gangbanger: { food: 6, water: 3, meds: 0, defense: 1, fuel: 1, gearPoints: 3 },
+      doctor: { food: 3, water: 3, meds: 6, defense: 0, fuel: 0, gearPoints: 2 },
+      mechanic: { food: 4, water: 3, meds: 0, defense: 1, fuel: 2, gearPoints: 6 },
+      delivery: { food: 6, water: 5, meds: 0, defense: 0, fuel: 3, gearPoints: 2 }
+    };
     const TRAUMA_CARDS = [
       { id: 'cruel',       name: '殘酷',   neg: '【負面】無法透過安撫或溫和交涉建立信任。', pos: '【加成/清壓】對人類目標施暴時抽卡 +1，且立即清除 1 格壓力。', mod: { savagery: 1, soul: -1 } },
       { id: 'reckless',    name: '魯莽',   neg: '【負面】面對危險時傾向硬闖，難以執行謹慎潛行。', pos: '【加成/清壓】擔任打頭陣或承受危險/重傷時壓力不增反減（清 1 壓力）。', mod: { savagery: 1 } },
@@ -288,16 +295,16 @@
 
     // 16 張官方 Present（現在身分）轉職與清壓資料庫
     const PRESENT_CARDS = [
-      { id: 'scout',      cat: '外勤與探索', name: '偵察員', en: 'Scout',      unlockDesc: '單獨一人完成遠征生還 1 次，或累計遠征 3 次', statMod: { survival: 1 }, effect: '求生 +1；獨自先行偵察或潛行突破時清 1 壓力。', checkUnlock: m => m.soloExpeditions >= 1 || m.totalExpeditions >= 3 },
-      { id: 'lookout',    cat: '外勤與探索', name: '瞭望員', en: 'Lookout',    unlockDesc: '執行留守「高處警戒」2 次，或成功潛行避戰 2 次', statMod: { steel: 1 },    effect: '膽識 +1；執行留守高處警戒時自動清 1 壓力。', checkUnlock: m => m.lookoutCount >= 2 || m.stealthSuccess >= 2 },
+      { id: 'scout',      cat: '外勤與探索', name: '偵察員', en: 'Scout',      unlockDesc: '累計遠征 5 次（單獨一人遠征 1 次條件保留）', statMod: { survival: 1 }, effect: '求生 +1；獨自先行偵察或潛行突破時清 1 壓力。', checkUnlock: m => m.soloExpeditions >= 1 || m.totalExpeditions >= 5 },
+      { id: 'lookout',    cat: '外勤與探索', name: '瞭望員', en: 'Lookout',    unlockDesc: '執行留守「高處警戒」4 次，或成功潛行避戰 3 次', statMod: { steel: 1 },    effect: '膽識 +1；執行留守高處警戒時自動清 1 壓力。', checkUnlock: m => m.lookoutCount >= 4 || m.stealthSuccess >= 3 },
       { id: 'survivor',   cat: '外勤與探索', name: '倖存者', en: 'Survivor',   unlockDesc: '靠護具擋咬或死裡逃生 1 次，或背負 ≥ 2 張創傷仍存活', statMod: { survival: 1 }, effect: '求生 +1；每場遠征可自願新增 1 張創傷抵銷一次必死 BITE！', checkUnlock: m => m.escapedBite >= 1 || m.maxTraumaHeld >= 2 },
-      { id: 'archivist',  cat: '外勤與探索', name: '紀錄員', en: 'Archivist',  unlockDesc: '累計完成 4 次不同地點探索或帶回 15 份以上物資', statMod: { steel: 1 },    effect: '膽識 +1；探索新地點或室內搜刮大成功時清 1 壓力。', checkUnlock: m => m.totalExpeditions >= 4 || m.totalLootCollected >= 15 },
+      { id: 'archivist',  cat: '外勤與探索', name: '紀錄員', en: 'Archivist',  unlockDesc: '累計遠征 6 次，或帶回 60 份以上物資', statMod: { steel: 1 },    effect: '膽識 +1；探索新地點或室內搜刮大成功時清 1 壓力。', checkUnlock: m => m.totalExpeditions >= 6 || m.totalLootCollected >= 60 },
       { id: 'butcher',    cat: '戰鬥與髒活', name: '屠夫',   en: 'Butcher',    unlockDesc: '累計正面擊潰屍群 3 次', statMod: { savagery: 1 }, effect: '狠勁 +1；正面硬戰（Fight）擊潰屍群時清 1 壓力。', checkUnlock: m => m.zombieKills >= 3 },
       { id: 'enforcer',   cat: '戰鬥與髒活', name: '執法者', en: 'Enforcer',   unlockDesc: '成功鎮壓內部衝突或強硬威嚇 2 次', statMod: { savagery: 1 }, effect: '狠勁 +1；執行強硬鎮壓或武裝巡邏時清 1 壓力。', checkUnlock: m => m.enforceCount >= 2 },
-      { id: 'guardian',   cat: '戰鬥與髒活', name: '守護者', en: 'Guardian',   unlockDesc: '擔任打頭陣扛線 3 次，或救回 2 名倖存者', statMod: { steel: 1 },    effect: '膽識 +1；掩護隊友或救出倖存者時清 1 壓力。', checkUnlock: m => m.pointCount >= 3 || m.rescuedCount >= 2 },
-      { id: 'cook',       cat: '據點與後勤', name: '廚師',   en: 'Cook',       unlockDesc: '在據點執行「營地修補與烹飪」2 次', statMod: { survival: 1 }, effect: '求生 +1；烹飪熱食時額外多恢復全隊 1 格壓力並自身清壓。', checkUnlock: m => m.cookCount >= 2 },
+      { id: 'guardian',   cat: '戰鬥與髒活', name: '守護者', en: 'Guardian',   unlockDesc: '擔任打頭陣扛線 5 次，或救回 3 名倖存者', statMod: { steel: 1 },    effect: '膽識 +1；掩護隊友或救出倖存者時清 1 壓力。', checkUnlock: m => m.pointCount >= 5 || m.rescuedCount >= 3 },
+      { id: 'cook',       cat: '據點與後勤', name: '廚師',   en: 'Cook',       unlockDesc: '在據點執行「營地修補與烹飪」4 次', statMod: { survival: 1 }, effect: '求生 +1；烹飪熱食時額外多恢復全隊 1 格壓力並自身清壓。', checkUnlock: m => m.cookCount >= 4 },
       { id: 'scientist',  cat: '據點與後勤', name: '科學家', en: 'Scientist',  unlockDesc: '探索過連鎖藥局或市立聯合醫院', statMod: { steel: 1 },    effect: '膽識 +1；操作醫療設施或攜帶藥品出征時清 1 壓力。', checkUnlock: m => m.visitedMedical >= 1 },
-      { id: 'follower',   cat: '據點與後勤', name: '追隨者', en: 'Follower',   unlockDesc: '累計執行留守任務 3 次或隨隊出征 3 次', statMod: { soul: 1 },     effect: '情義 +1；完成指派的留守工作時自動清 1 壓力。', checkUnlock: m => m.stayWorkCount >= 3 },
+      { id: 'follower',   cat: '據點與後勤', name: '追隨者', en: 'Follower',   unlockDesc: '累計執行留守任務 6 次', statMod: { soul: 1 },     effect: '情義 +1；完成指派的留守工作時自動清 1 壓力。', checkUnlock: m => m.stayWorkCount >= 6 },
       { id: 'mediator',   cat: '社交與領導', name: '調停者', en: 'Mediator',   unlockDesc: '執行「談心療傷」或安撫衝突成功 2 次', statMod: { soul: 1 },     effect: '情義 +1；談心降壓效果翻倍（清 2 壓力）且自身清壓。', checkUnlock: m => m.openUpCount >= 2 },
       { id: 'diplomat',   cat: '社交與領導', name: '外交員', en: 'Diplomat',   unlockDesc: '遇見陌生倖存者並成功交易物資 1 次以上', statMod: { soul: 1 },     effect: '情義 +1；與陌生倖存者交涉或救援時抽卡 +1 並清 1 壓力。', checkUnlock: m => m.tradeCount >= 1 },
       { id: 'visionary',  cat: '社交與領導', name: '遠見者', en: 'Visionary',  unlockDesc: '帶領全員完成 1 次據點遷徙，或將據點防禦提升至 6 以上', statMod: { steel: 1 },    effect: '膽識 +1；達成據點建設或遷徙目標時全員清 1 壓力。', checkUnlock: m => m.relocatedCount >= 1 || m.maxDefense >= 6 },
@@ -366,12 +373,14 @@
 
     // 資源單位重量 (kg/份) 與搜刮策略配比
     const RESOURCE_WEIGHTS = {
-      food: 0.3,
-      water: 0.6,
-      meds: 0.1,
+      food: 0.5,
+      water: 0.8,
+      meds: 0.2,
       fuel: 4,
       defense: 2
     };
+
+    const LOOT_ROUND_SCALE = 0.35;
 
     const LOOT_STRATEGIES = {
       balanced:    null,
@@ -412,7 +421,7 @@
       helicopter: { id: 'helicopter', name: '直升機',   icon: '🚁', desc: '抽求生：高空偵察周邊安全路線（下次搜刮收益翻倍）。', exhausted: false }
     };
 
-    // 台北探索與據點轉移地點庫（13 地點四資源池制）
+    // 台北探索與據點轉移地點庫（13 地點四資源池制，糧水藥存量已減半）
     const TAIPEI_LOCATIONS = [
       {
         id: 'conv_store',
@@ -425,7 +434,7 @@
         desc: '鐵捲門拉下一半，貨架上還散落著飯糰、泡麵與礦泉水。',
         rooms: ['1F 破損自動門', '1F 飲料冷藏櫃', '1F 倉庫貨架'],
         canRelocate: false,
-        pool: { food: 80, water: 60, meds: 6, fuel: 0 },
+        pool: { food: 40, water: 30, meds: 3, fuel: 0 },
         decayRate: 0.15,
         gearBias: 'low',
         specialDrops: []
@@ -441,7 +450,7 @@
         desc: '玻璃櫥窗碎裂，處方藥櫃後方傳來抓門聲，但裡面有珍貴的醫療用品。',
         rooms: ['1F 開放式藥妝區', '1F 處方調劑室', 'B1 醫療耗材庫'],
         canRelocate: false,
-        pool: { food: 10, water: 15, meds: 40, fuel: 0 },
+        pool: { food: 5, water: 8, meds: 20, fuel: 0 },
         decayRate: 0.10,
         gearBias: 'low',
         specialDrops: [
@@ -459,7 +468,7 @@
         desc: '堆滿角鋼、鐵絲網與發電機零件的老店，是加固據點的寶庫。',
         rooms: ['1F 五金工具牆', '1F 建材堆置區', '2F 老闆辦公室'],
         canRelocate: false,
-        pool: { food: 0, water: 5, meds: 2, fuel: 10 },
+        pool: { food: 0, water: 3, meds: 1, fuel: 10 },
         decayRate: 0.05,
         gearBias: 'high',
         specialDrops: [
@@ -478,7 +487,7 @@
         desc: '鐵皮遮雨棚下堆滿翻倒的菜籃與冷凍櫃，腐敗氣息混雜其中，但仍有大量耐放食材與飲水。',
         rooms: ['1F 騎樓生鮮菜攤區', '1F 鐵皮肉鋪與乾貨巷', '2F 市場管理室'],
         canRelocate: false,
-        pool: { food: 150, water: 40, meds: 5, fuel: 5 },
+        pool: { food: 75, water: 20, meds: 3, fuel: 5 },
         decayRate: 0.20,
         gearBias: 'low',
         specialDrops: []
@@ -494,7 +503,7 @@
         desc: '熄燈的觀光夜市招牌垂掛半空，長街兩側攤車與備料冰櫃裡還留有不少食物與備用燃料。',
         rooms: ['牌樓入口攤販街', '中段藥燉排骨與鐵板區', '後段慈祐宮旁倉庫巷'],
         canRelocate: false,
-        pool: { food: 100, water: 50, meds: 3, fuel: 15 },
+        pool: { food: 50, water: 25, meds: 2, fuel: 15 },
         decayRate: 0.20,
         gearBias: 'mid',
         specialDrops: [
@@ -512,7 +521,7 @@
         desc: '鐵門半掩的校園操場空曠寂靜，員生社、健康中心與社團器材室裡可能藏著防身傢伙。',
         rooms: ['1F 警衛室與穿堂', '1F 員生社與保健室', '2F 體育器材室與社團教室'],
         canRelocate: false,
-        pool: { food: 60, water: 40, meds: 10, fuel: 0 },
+        pool: { food: 30, water: 20, meds: 5, fuel: 0 },
         decayRate: 0.08,
         gearBias: 'mid',
         specialDrops: [
@@ -531,7 +540,7 @@
         desc: '棄置車輛堵在加油島前，一旦發生碰撞或交火極易引來屍群，但油槽與油桶是稀缺的燃料寶庫。',
         rooms: ['戶外加油島棚架', '1F 快潔商店與收銀櫃', '後方油槽與機具儲藏室'],
         canRelocate: false,
-        pool: { food: 15, water: 20, meds: 2, fuel: 80 },
+        pool: { food: 8, water: 10, meds: 1, fuel: 80 },
         decayRate: 0.12,
         gearBias: 'mid',
         specialDrops: []
@@ -547,7 +556,7 @@
         desc: '厚實的石牆與木門擋住多數遊蕩喪屍，香客留下的供品與後殿儲藏室的平安米能暫解燃眉之急。',
         rooms: ['山門前廣場與供桌', '正殿兩側迴廊', '後殿平安米與香油儲藏室'],
         canRelocate: false,
-        pool: { food: 40, water: 30, meds: 5, fuel: 2 },
+        pool: { food: 20, water: 15, meds: 3, fuel: 2 },
         decayRate: 0.05,
         gearBias: 'low',
         specialDrops: []
@@ -563,7 +572,7 @@
         desc: '斷電的挑高中庭深不見底，但地下美食街、精品超市與戶外專櫃裡積存著大量高級物資。',
         rooms: ['1F 精品大廳與手扶梯', 'B2 美食街與精品超市', '5F 戶外運動用品樓層'],
         canRelocate: false,
-        pool: { food: 120, water: 80, meds: 20, fuel: 10 },
+        pool: { food: 60, water: 40, meds: 10, fuel: 10 },
         decayRate: 0.10,
         gearBias: 'mid',
         specialDrops: [
@@ -582,7 +591,7 @@
         desc: '整棟鋼骨建築異常安靜，糧食寥寥無幾，但威脅度極低且機電層能拆出不少可用零件。',
         rooms: ['1F 服務台與報刊閱覽室', '3F 台灣資料與書庫區', 'B1 茶水間與機電走道'],
         canRelocate: false,
-        pool: { food: 5, water: 10, meds: 2, fuel: 0 },
+        pool: { food: 3, water: 5, meds: 1, fuel: 0 },
         decayRate: 0.03,
         gearBias: 'mid',
         specialDrops: []
@@ -598,7 +607,7 @@
         desc: '厚重的防爆水密門與備用發電機，易守難攻的地下堡壘。',
         rooms: ['B1 驗票閘門大廳', 'B2 商店街走廊', 'B3 中央機房控制室'],
         canRelocate: true,
-        pool: { food: 80, water: 60, meds: 15, fuel: 20 },
+        pool: { food: 40, water: 30, meds: 8, fuel: 20 },
         decayRate: 0.08,
         gearBias: 'mid',
         specialDrops: [
@@ -622,7 +631,7 @@
         desc: '設有拘留室鐵柵欄與槍械庫的混凝土建築，周邊有不少遊蕩的感染警員。',
         rooms: ['1F 勤務指揮中心', '2F 偵查隊辦公室', 'B1 證物與武器庫'],
         canRelocate: true,
-        pool: { food: 20, water: 30, meds: 15, fuel: 10 },
+        pool: { food: 10, water: 15, meds: 8, fuel: 10 },
         decayRate: 0.05,
         gearBias: 'high',
         specialDrops: [
@@ -648,7 +657,7 @@
         desc: '災變初期最混亂的重災區，但擁有全台北最完整的醫務室、餐廳與頂樓停機坪。',
         rooms: ['1F 急診檢傷大廳', '3F 住院病房走廊', '5F 職員餐廳與藥局'],
         canRelocate: true,
-        pool: { food: 60, water: 80, meds: 120, fuel: 20 },
+        pool: { food: 30, water: 40, meds: 60, fuel: 20 },
         decayRate: 0.10,
         gearBias: 'mid',
         specialDrops: [
