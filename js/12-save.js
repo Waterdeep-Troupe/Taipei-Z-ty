@@ -316,6 +316,13 @@
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
       {
+        version: 'v0.1.4',
+        title: '手動存檔按鈕',
+        items: [
+          '標題列新增「💾 存檔」按鈕，據點階段可隨時手動存檔（遠征中不存，與自動存檔同規則）。'
+        ]
+      },
+      {
         version: 'v0.1.3',
         title: '存檔系統與更新內容頁',
         items: [
@@ -347,6 +354,20 @@
         ]
       }
     ];
+
+    const btnManualSave = document.getElementById('btnManualSave');
+    if (btnManualSave) {
+      btnManualSave.onclick = () => {
+        if (typeof SoundFX !== 'undefined') SoundFX.click();
+        if (saveGame('manual')) {
+          btnManualSave.textContent = '✅ 已存檔';
+          setTimeout(() => { btnManualSave.textContent = '💾 存檔'; }, 1500);
+        } else {
+          btnManualSave.textContent = '⚠️ 據點階段才能存';
+          setTimeout(() => { btnManualSave.textContent = '💾 存檔'; }, 1500);
+        }
+      };
+    }
 
     const btnChangelog = document.getElementById('btnShowChangelog');
     if (btnChangelog) {
