@@ -727,9 +727,12 @@
                 <span class="text-xs text-gray-400">倉庫未裝備庫存：${GameState.inventoryGear.length} 件</span>
               </div>
               <div class="grid grid-cols-1 gap-2">
-                ${Object.values(EQUIPMENT_CATALOG).map(item => {
-                  const canAfford = gearPts >= item.costGear;
+                ${Object.values(EQUIPMENT_CATALOG).filter(item => item.costGear < 99).map(item => {
+                  const hasTag = hasCraftTag(item.craftTag);
+                  const tagMeta = item.craftTag && CRAFT_TAGS[item.craftTag] ? CRAFT_TAGS[item.craftTag] : null;
+                  const canAfford = gearPts >= item.costGear && hasTag;
                   const slotTag = item.slot === 'weapon' ? '主武器' : item.slot === 'armor' ? '擋咬護具' : '戰術配件';
+                  const btnText = !hasTag ? `需要：${tagMeta ? tagMeta.name : item.craftTag}` : `打造 (${item.costGear} Gear)`;
                   return `
                     <div class="bg-[#11161e] border border-gray-800 rounded-lg p-3 flex items-center justify-between gap-3 text-xs">
                       <div>
@@ -741,7 +744,7 @@
                       </div>
                       <button data-craft-id="${item.id}" ${canAfford ? '' : 'disabled'}
                         class="btn-craft-item px-3 py-2 rounded-lg font-bold shrink-0 transition ${canAfford ? 'bg-purple-800 hover:bg-purple-700 text-white' : 'bg-zinc-900 text-zinc-600 cursor-not-allowed'}">
-                        打造 (${item.costGear} Gear)
+                        ${btnText}
                       </button>
                     </div>
                   `;
@@ -787,7 +790,7 @@
       box.querySelectorAll('.btn-craft-item').forEach(btn => {
         btn.onclick = () => {
           const item = EQUIPMENT_CATALOG[btn.dataset.craftId];
-          if (!item || GameState.enclave.gearPoints < item.costGear) return;
+          if (!item || GameState.enclave.gearPoints < item.costGear || !hasCraftTag(item.craftTag)) return;
           SoundFX.click();
           GameState.enclave.gearPoints -= item.costGear;
           GameState.inventoryGear.push(item.id);

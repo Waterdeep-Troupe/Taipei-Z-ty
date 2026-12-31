@@ -306,22 +306,55 @@
       { id: 'prophet',    cat: '極端領袖線', name: '先知',   en: 'Prophet',    unlockDesc: '在成員高壓危機下以高情義安撫眾人 2 次', statMod: { soul: 1 },     effect: '情義 +1；在危機中鼓舞全隊時全員清 1 壓力。', checkUnlock: m => m.openUpCount >= 2 && m.maxPop >= 3 }
     ];
 
+    const CRAFT_TAGS = {
+      gun_maintenance: {
+        name: '槍械保養',
+        check: s => s.pastId === 'cop' || (s.role && (s.role.includes('警察') || s.role.includes('軍人') || s.role.includes('警') || s.role.includes('軍')))
+      },
+      vehicle_mod: {
+        name: '車輛改裝',
+        check: s => s.pastId === 'mechanic' || (s.role && (s.role.includes('技師') || s.role.includes('修車') || s.role.includes('機械') || s.role.includes('車行')))
+      },
+      pharmacy: {
+        name: '配藥',
+        check: s => s.pastId === 'doctor' || (s.role && (s.role.includes('醫師') || s.role.includes('藥師') || s.role.includes('護理') || s.role.includes('醫生') || s.role.includes('醫')))
+      },
+      carpentry: {
+        name: '木工加固',
+        check: s => s.pastId === 'mechanic' || (s.role && (s.role.includes('水電') || s.role.includes('木工') || s.role.includes('技師')))
+      },
+      sewing: {
+        name: '縫紉護具',
+        check: s => s.pastId === 'teenager' || (s.role && (s.role.includes('母親') || s.role.includes('導師') || s.role.includes('裁縫') || s.role.includes('母')))
+      }
+    };
+
+    function hasCraftTag(tagKey) {
+      if (!tagKey) return true;
+      const survivors = (typeof GameState !== 'undefined' && Array.isArray(GameState.survivors)) ? GameState.survivors.filter(s => !s.broken) : [];
+      if (tagKey === 'sewing') {
+        // 特別規則：隊伍中有任一成員職業含母親即擁有
+        const hasMom = survivors.some(s => s.role && (s.role.includes('母親') || s.role.includes('母')));
+        if (hasMom) return true;
+      }
+      const tagRule = CRAFT_TAGS[tagKey];
+      if (!tagRule) return true;
+      return survivors.some(s => tagRule.check(s));
+    }
     // 裝備打造與規格資料庫
     const EQUIPMENT_CATALOG = {
-      // 主武器 (weapon)
-      baton:        { id: 'baton',        slot: 'weapon',  name: '警用伸縮甩棍',   costGear: 2,  desc: '【靈活防身】Fight 戰鬥抽卡 +1；且「全速突圍 (Flee)」抽卡 +1，輕便不拖慢腳步。', fightBonus: 1, fleeBonus: 1 },
-      machete:      { id: 'machete',      slot: 'weapon',  name: '精鋼開山刀',     costGear: 2,  desc: '【嗜血斬殺】Fight 戰鬥抽卡 +1；正面擊潰屍群時必得戰利品且自身壓力 -1。', fightBonus: 1, lootOnKill: true },
-      shotgun:      { id: 'shotgun',      slot: 'weapon',  name: '鎮暴散彈槍',     costGear: 4,  desc: '【重裝火力】Fight 戰鬥抽卡 +2；遭遇「屍海 (Horde)」時強勢壓制，免疫「更多喪屍」延誤！', fightBonus: 2, suppressHorde: true },
-      wooden_sword: { id: 'wooden_sword', slot: 'weapon',  name: '木刀',           costGear: 99, desc: '【社團武器｜僅掉落】Fight 戰鬥抽卡 +1。', fightBonus: 1 },
-      baseball_bat: { id: 'baseball_bat', slot: 'weapon',  name: '球棒',           costGear: 99, desc: '【社團武器｜僅掉落】Fight 戰鬥抽卡 +1。', fightBonus: 1 },
+      machete:      { id: 'machete',      slot: 'weapon',  name: '精鋼開山刀',     costGear: 2,  craftTag: 'carpentry', desc: '【嗜血斬殺】Fight 戰鬥抽卡 +1；正面擊潰屍群時必得戰利品且自身壓力 -1。', fightBonus: 1, lootOnKill: true },
+      shotgun:      { id: 'shotgun',      slot: 'weapon',  name: '鎮暴散彈槍',     costGear: 99, craftTag: null, desc: '【重裝火力｜僅掉落】Fight 戰鬥抽卡 +2；遭遇「屍海 (Horde)」時強勢壓制，免疫「更多喪屍」延誤！', fightBonus: 2, suppressHorde: true },
+      wooden_sword: { id: 'wooden_sword', slot: 'weapon',  name: '木刀',           costGear: 99, craftTag: null, desc: '【社團武器｜僅掉落】Fight 戰鬥抽卡 +1。', fightBonus: 1 },
+      baseball_bat: { id: 'baseball_bat', slot: 'weapon',  name: '球棒',           costGear: 99, craftTag: null, desc: '【社團武器｜僅掉落】Fight 戰鬥抽卡 +1。', fightBonus: 1 },
       // 護具 (armor) - 核心擋咬機制（2 Gear vs 3 Gear 具備明確耐久與屬性差異！）
-      leather:    { id: 'leather',    slot: 'armor',   name: '厚重防咬皮衣',   costGear: 2, maxDurability: 1, desc: '【基礎擋咬｜耐久 1 次】抽中 BITE 時碎裂抵銷 1 次致命咬傷，並觸發 10 秒腎上腺素護盾避免連環被咬。', isArmor: true },
-      riot_vest:  { id: 'riot_vest',  slot: 'armor',   name: '警用防刺背心',   costGear: 3, maxDurability: 2, enclaveDefBonus: 1, desc: '【雙層防咬｜耐久 2 次】可抵擋 2 次致命 BITE（首次受損仍可繼續穿戴），且在據點時提供據點防禦 +1！', isArmor: true },
-      moto_gear:  { id: 'moto_gear',  slot: 'armor',   name: '重機防摔護甲組', costGear: 3, maxDurability: 1, steelBonus: 1, breakImmune: true, desc: '【全覆護甲｜耐久 1 次】穿戴者「膽識 +1」、免疫咬傷牌庫「東西壞了」裝備損毀，並可抵銷 1 次致命 BITE！', isArmor: true },
+      leather:    { id: 'leather',    slot: 'armor',   name: '厚重防咬皮衣',   costGear: 2,  craftTag: 'sewing', maxDurability: 1, desc: '【基礎擋咬｜耐久 1 次】抽中 BITE 時碎裂抵銷 1 次致命咬傷，並觸發 10 秒腎上腺素護盾避免連環被咬。', isArmor: true },
+      riot_vest:  { id: 'riot_vest',  slot: 'armor',   name: '警用防刺背心',   costGear: 3,  craftTag: 'sewing', maxDurability: 2, enclaveDefBonus: 1, desc: '【雙層防咬｜耐久 2 次】可抵擋 2 次致命 BITE（首次受損仍可繼續穿戴），且在據點時提供據點防禦 +1！', isArmor: true },
+      moto_gear:  { id: 'moto_gear',  slot: 'armor',   name: '重機防摔護甲組', costGear: 3,  craftTag: 'sewing', maxDurability: 1, steelBonus: 1, breakImmune: true, desc: '【全覆護甲｜耐久 1 次】穿戴者「膽識 +1」、免疫咬傷牌庫「東西壞了」裝備損毀，並可抵銷 1 次致命 BITE！', isArmor: true },
       // 戰術配件 (utility)
-      backpack:   { id: 'backpack',   slot: 'utility', name: '大型登山背包',   costGear: 2, desc: '【擴充容量】個人負重上限 +6 kg。', carryBonus: 6 },
-      flashlight: { id: 'flashlight', slot: 'utility', name: '戰術強光手電筒', costGear: 2, desc: '【強光致盲】室內搜刮 (Foraging) 在隊抽卡 +1；且執行「潛行欺敵 (Fool)」抽卡 +1！', forageBonus: 1, stealthBonus: 1 },
-      medkit:     { id: 'medkit',     slot: 'utility', name: '野戰急救包',     costGear: 2, desc: '【戰地止血】遠征結束自動清 1 壓力；遭遇「局勢惡化 (Escalation)」時自動抵銷壓力增加！', healBonus: 1 }
+      backpack:   { id: 'backpack',   slot: 'utility', name: '大型登山背包',   costGear: 2,  craftTag: 'sewing', desc: '【擴充容量】個人負重上限 +6 kg。', carryBonus: 6 },
+      flashlight: { id: 'flashlight', slot: 'utility', name: '戰術強光手電筒', costGear: 2,  craftTag: null, desc: '【強光致盲】室內搜刮 (Foraging) 在隊抽卡 +1；且執行「潛行欺敵 (Fool)」抽卡 +1！', forageBonus: 1, stealthBonus: 1 },
+      medkit:     { id: 'medkit',     slot: 'utility', name: '野戰急救包',     costGear: 2,  craftTag: 'pharmacy', desc: '【戰地止血】遠征結束自動清 1 壓力；遭遇「局勢惡化 (Escalation)」時自動抵銷壓力增加！', healBonus: 1 }
     };
 
     // 載具規格資料庫（carry 單位：kg，timeMult：往返時間倍率）
