@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taipei Z'ty｜台北屍起來</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-asphalt: #0b0d10;
+      --bg-concrete: #14181f;
+      --bg-panel: #1a2029;
+      --border-iron: #2e3744;
+      --blood-red: #b91c1c;
+      --blood-bright: #ef4444;
+      --dossier-paper: #d6c7a9;
+      --dossier-dark: #3a3226;
+      --amber-warn: #d97706;
+    }
+
+    body {
+      background-color: var(--bg-asphalt);
+      color: #e5e7eb;
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(185, 28, 28, 0.08), transparent 40%),
+        radial-gradient(circle at 85% 90%, rgba(30, 41, 59, 0.25), transparent 50%);
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 暗黑寫實面板質感 */
+    .dark-panel {
+      background: linear-gradient(180deg, rgba(26, 32, 41, 0.96) 0%, rgba(17, 21, 28, 0.98) 100%);
+      border: 1px solid var(--border-iron);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    /* 牛皮紙檔案卡質感 */
+    .dossier-card {
+      background: linear-gradient(135deg, #dfd2b5 0%, #c6b491 100%);
+      color: #1f1b16;
+      border: 1px solid #8c7a5b;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(92, 74, 48, 0.15);
+    }
+
+    .dossier-sealed {
+      background: repeating-linear-gradient(
+        -45deg,
+        #26221c,
+        #26221c 10px,
+        #1e1b16 10px,
+        #1e1b16 20px
+      );
+      border: 1px dashed #6b5d47;
+      color: #a89982;
+    }
+
+    /* 血紅印章效果 */
+    .stamp-red {
+      border: 2px solid #b91c1c;
+      color: #b91c1c;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      transform: rotate(-4deg);
+      display: inline-block;
+      padding: 1px 6px;
+      font-size: 0.7rem;
+      opacity: 0.9;
+    }
+
+    /* 像素畫布渲染設定 */
+    #expeditionCanvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 卡牌翻轉動畫 */
+    @keyframes cardFlipIn {
+      0% { transform: perspective(600px) rotateY(90deg) scale(0.85); opacity: 0; }
+      100% { transform: perspective(600px) rotateY(0deg) scale(1); opacity: 1; }
+    }
+    .card-flip-anim {
+      animation: cardFlipIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f1217; }
+    ::-webkit-scrollbar-thumb { background: #333c4a; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+    /* 壓力格樣式 */
+    .stress-box {
+      width: 16px;
+      height: 16px;
+      border: 1px solid #6b7280;
+      background: #0f1318;
+      transition: all 0.2s;
+    }
+    .stress-box.filled {
+      background: #dc2626;
+      border-color: #f87171;
+      box-shadow: 0 0 8px rgba(220, 38, 38, 0.7);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 頂部戰術狀態列 (HUD) -->
+  <header class="sticky top-0 z-30 bg-[#0d1015]/95 backdrop-blur border-b border-[#2a323e] px-3 py-2 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- 標題與天數 -->
+      <div class="flex items-center gap-3">
+        <div class="w-2.5 h-8 bg-red-700 rounded-sm shadow-[0_0_12px_rgba(185,28,28,0.8)]"></div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-black tracking-wider text-gray-100">Taipei Z'ty <span class="text-red-500">台北屍起來</span> <span class="text-[10px] font-normal text-gray-500">v0.1.2</span></h1>
+            <span class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-red-950/80 border border-red-800/70 text-red-300">ZOMBIE WORLD</span>
+            <span class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-gray-900/80 border border-gray-700/70 text-gray-400">v0.1.2</span>
+          </div>
+          <p id="hudSubTitle" class="text-xs text-gray-400">Day-0 災難爆發前夕</p>
+        </div>
+      </div>
+
+      <!-- 核心資源與牌庫即時監控 -->
+      <div id="hudResourceBar" class="hidden flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+        <div class="flex items-center gap-1.5 bg-[#161b22] border border-[#2b3340] px-2.5 py-1 rounded-md">
+          <span class="text-amber-400">🥫 食物</span>
+          <span id="hudFood" class="font-mono-tech font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#161b22] border border-[#2b3340] px-2.5 py-1 rounded-md">
+          <span class="text-sky-400">💧 飲水</span>
+          <span id="hudWater" class="font-mono-tech font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#161b22] border border-[#2b3340] px-2.5 py-1 rounded-md">
+          <span class="text-emerald-400">💊 藥品</span>
+          <span id="hudMeds" class="font-mono-tech font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#161b22] border border-[#2b3340] px-2.5 py-1 rounded-md">
+          <span class="text-slate-300">🛡️ 防禦</span>
+          <span id="hudDefense" class="font-mono-tech font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#161b22] border border-[#2b3340] px-2.5 py-1 rounded-md">
+          <span class="text-orange-400">⛽ 汽油</span>
+          <span id="hudFuel" class="font-mono-tech font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#161b22] border border-[#2b3340] px-2.5 py-1 rounded-md" title="搜刮獲得的 Gear 點數，可用於打造護具、武器與修復車輛">
+          <span class="text-purple-300">⚙️ 零件</span>
+          <span id="hudGear" class="font-mono-tech font-bold text-white">0</span>
+        </div>
+
+        <!-- 咬傷牌庫生死線監控 -->
+        <div id="hudBiteTracker" class="flex items-center gap-2 bg-red-950/40 border border-red-800/60 px-2.5 py-1 rounded-md" title="Bite Deck 抽中咬傷前絕不重洗！">
+          <span class="text-red-400 font-bold">🦷 咬傷牌庫</span>
+          <span id="hudBiteCount" class="font-mono-tech font-bold text-red-200">15/15</span>
+          <span id="hudBiteProb" class="font-mono-tech text-[11px] text-red-300 bg-red-900/50 px-1 rounded">6.7%</span>
+        </div>
+      </div>
+
+      <!-- 音效與規則速查按鈕 -->
+      <div class="flex items-center gap-2">
+        <button id="btnToggleAudio" class="px-2.5 py-1.5 rounded-md bg-[#181e26] hover:bg-[#232b36] border border-[#2e3744] text-xs text-gray-300 transition">
+          🔊 音效：開
+        </button>
+        <button id="btnShowRules" class="px-2.5 py-1.5 rounded-md bg-[#181e26] hover:bg-[#232b36] border border-[#2e3744] text-xs text-gray-300 transition">
+          📖 規則速查
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 py-4 sm:px-6 sm:py-6 flex flex-col">
+    <!-- ==================== SCREEN 1: 角色創建與四維屬性配置 ==================== -->
+    <section id="screenCharCreate" class="space-y-6 my-auto">
+      <div class="dark-panel rounded-xl p-5 sm:p-8 border-t-4 border-t-red-700">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-800 pb-5 mb-5">
+          <div>
+            <span class="stamp-red mb-2">SURVIVOR DOSSIER // 倖存者檔案建立</span>
+            <h2 class="text-2xl sm:text-3xl font-black text-white">災變降臨前的你是誰？</h2>
+            <p class="text-xs sm:text-sm text-gray-400 mt-1">選擇過去身分（Past）並配置四維屬性；你的「過去」將作為機密檔案封存，直到在末日中揭露。</p>
+          </div>
+          <div class="w-full md:w-72">
+            <label class="block text-xs text-gray-400 mb-1">倖存者姓名</label>
+            <div class="flex gap-2">
+              <input id="inputHeroName" type="text" value="林志豪" maxlength="10"
+                class="flex-1 px-3 py-2 rounded-lg bg-[#0d1015] border border-[#364152] text-white font-bold focus:outline-none focus:border-red-500" />
+              <button id="btnRandomName" type="button" title="隨機台灣姓名"
+                class="px-3 py-2 rounded-lg bg-[#1c232d] hover:bg-[#283240] border border-[#3b4759] text-amber-300 font-bold text-sm transition shrink-0">
+                🎲 姓名
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 隨機身分與屬性快捷列 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-bold text-gray-300">選擇災變前身分（Past）：</span>
+          <button id="btnRandomAllChar" type="button"
+            class="px-3 py-1.5 rounded-lg bg-amber-950/70 hover:bg-amber-900/80 border border-amber-600/70 text-amber-200 font-bold text-xs transition">
+            🎲 隨機身分與四維屬性
+          </button>
+        </div>
+
+        <!-- 三大 Past 選擇卡片 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6" id="pastSelectionGrid">
+          <!-- 由 JS 動態渲染 -->
+        </div>
+
+        <!-- 四維屬性微調區 (3, 2, 2, 1 互換) -->
+        <div class="bg-[#0e1217] border border-[#28313e] rounded-xl p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-gray-200">四維屬性配置（總和固定為 3, 2, 2, 1）</h3>
+              <p class="text-xs text-gray-400">點選任意兩項屬性即可對調數值；數值越高，檢定時從 Survivor Deck 抽的牌越多。</p>
+            </div>
+            <span id="swapHintBadge" class="text-xs font-mono-tech px-2.5 py-1 rounded bg-amber-950/60 border border-amber-700/50 text-amber-300">
+              點擊屬性方塊以對調數值
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="statSwapGrid">
+            <!-- 由 JS 渲染 4 個屬性方塊 -->
+          </div>
+        </div>
+
+        <div class="mt-6 flex justify-end">
+          <button id="btnConfirmChar" class="px-6 py-3 rounded-lg bg-red-700 hover:bg-red-600 text-white font-bold text-sm sm:text-base shadow-lg shadow-red-950/60 transition flex items-center gap-2">
+            <span>進入 Day-0 台北爆發時刻</span>
+            <span>➔</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: Day-0 爆發情境與殘酷抉擇 ==================== -->
+    <section id="screenOutbreak" class="hidden space-y-6 my-auto">
+      <div class="dark-panel rounded-xl p-5 sm:p-8 border-t-4 border-t-red-600">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <span id="outbreakTimeBadge" class="px-3 py-1 rounded-full bg-red-950 border border-red-700 text-red-300 text-xs font-bold tracking-wider">
+            爆發時段：晚上 21:40
+          </span>
+          <span id="outbreakLocBadge" class="text-xs font-mono-tech text-gray-400">地點：台北市</span>
+        </div>
+
+        <h2 id="outbreakHeadline" class="text-2xl sm:text-3xl font-black text-white mb-3">尖叫聲撕裂了台北的夜空</h2>
+        <div id="outbreakStory" class="dossier-card rounded-lg p-4 sm:p-5 text-sm sm:text-base leading-relaxed mb-6">
+          <!-- 動態情境描述 -->
+        </div>
+
+        <h3 class="text-sm font-bold text-red-400 uppercase tracking-wider mb-3">
+          ⚠️ 黃金一小時：你只能選一條路（另一條路的時鐘將同步惡化）
+        </h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="outbreakChoicesGrid">
+          <!-- 由 JS 渲染 A / B 殘酷抉擇 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: 像素風全自動橫向卷軸 (Expedition & Scavenging) ==================== -->
+    <section id="screenExpedition" class="hidden flex-1 flex flex-col space-y-3">
+      <!-- 頂部遠征進度與速度控制 -->
+      <div class="dark-panel rounded-xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span id="expPhaseTag" class="px-2.5 py-1 rounded bg-amber-950/80 border border-amber-700 text-amber-300 text-xs font-bold">
+            街區推進中
+          </span>
+          <div>
+            <h2 id="expTitle" class="text-sm sm:text-base font-bold text-white">前往：巷口 24H 超商</h2>
+            <p id="expSubInfo" class="text-xs text-gray-400 font-mono-tech">距離：0m / 1200m ｜ 方針：謹慎潛行</p>
+          </div>
+        </div>
+
+        <!-- 進度條 -->
+        <div class="flex-1 min-w-[180px] max-w-md">
+          <div class="flex justify-between text-[11px] font-mono-tech text-gray-400 mb-1">
+            <span id="expStageLabel">去程街區</span>
+            <span id="expPercentLabel">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-[#0b0d10] rounded-full overflow-hidden border border-[#2a323e]">
+            <div id="expProgressBar" class="h-full bg-gradient-to-r from-red-700 via-amber-600 to-emerald-500 transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- 播放倍速控制 -->
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs text-gray-400 mr-1">速度</span>
+          <button data-speed="1" class="speed-btn px-2.5 py-1 rounded text-xs font-mono-tech bg-red-700 text-white font-bold">1x</button>
+          <button data-speed="2" class="speed-btn px-2.5 py-1 rounded text-xs font-mono-tech bg-[#1c232d] text-gray-300 hover:bg-[#28313f]">2x</button>
+          <button data-speed="4" class="speed-btn px-2.5 py-1 rounded text-xs font-mono-tech bg-[#1c232d] text-gray-300 hover:bg-[#28313f]">4x</button>
+          <button id="btnEmergencyRetreat" class="ml-1 px-2.5 py-1 rounded text-xs font-bold bg-amber-950/90 hover:bg-amber-800 border border-amber-600 text-amber-200 transition" title="放棄繼續推進，立刻帶著目前已搜刮的物資折返據點">
+            🏃 緊急撤離
+          </button>
+        </div>
+      </div>
+
+      <!-- 中央像素風畫布容器 -->
+      <div class="relative w-full h-[260px] sm:h-[330px] rounded-xl overflow-hidden border-2 border-[#2e3744] shadow-2xl bg-[#07090c]">
+        <canvas id="expeditionCanvas"></canvas>
+        <!-- 畫布右上角：本次遠征暫存戰利品與負重 -->
+        <div id="canvasLootOverlay" class="absolute top-2.5 right-2.5 bg-black/80 backdrop-blur-sm border border-gray-700/80 rounded-lg px-2.5 py-1.5 text-xs font-mono-tech pointer-events-none text-right space-y-0.5">
+          <div>
+            <span class="text-gray-400">載具/負重：</span>
+            <span id="expCarrySummary" class="text-sky-300 font-bold">0 / 4</span>
+          </div>
+          <div>
+            <span class="text-gray-400">戰利品：</span>
+            <span id="expLootSummary" class="text-amber-300 font-bold">尚未取得</span>
+          </div>
+        </div>
+
+        <!-- 畫布底部：同步翻牌動畫展示區 -->
+        <div id="cardRevealStage" class="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-none">
+          <!-- 抽牌時動態彈出卡牌 -->
+        </div>
+      </div>
+
+      <!-- 下方即時戰術日誌 -->
+      <div class="dark-panel rounded-xl p-3 sm:p-4 flex-1 flex flex-col min-h-[160px] max-h-[220px]">
+        <div class="flex items-center justify-between border-b border-[#262e3a] pb-2 mb-2">
+          <span class="text-xs font-mono-tech font-bold text-gray-300">📡 遠征即時戰報 LOG</span>
+          <span id="expAutoRuleTag" class="text-[11px] text-gray-400">自動方針運作中</span>
+        </div>
+        <div id="expeditionLogBox" class="flex-1 overflow-y-auto space-y-1.5 text-xs sm:text-sm font-mono-tech pr-1">
+          <!-- 日誌訊息 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 4: 據點經營三階段主畫面 (Enclave Hub) ==================== -->
+    <section id="screenEnclave" class="hidden space-y-4">
+      <!-- 據點頂部橫幅與階段指示 -->
+      <div class="dark-panel rounded-xl p-4 sm:p-5 border-l-4 border-l-amber-600 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="enclaveDayBadge" class="px-2.5 py-0.5 rounded bg-red-900/70 border border-red-700 text-red-200 text-xs font-mono-tech font-bold">DAY 1</span>
+            <span id="enclavePhaseBadge" class="px-2.5 py-0.5 rounded bg-amber-900/60 border border-amber-600 text-amber-200 text-xs font-bold">階段一：晨間整備</span>
+            <span id="enclaveThreatBadge" class="px-2.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300 text-xs">周邊屍潮威脅：低</span>
+          </div>
+          <h2 id="enclaveName" class="text-xl sm:text-2xl font-black text-white mt-1.5">據點：西門町頂樓加蓋安全屋</h2>
+          <p id="enclaveDesc" class="text-xs sm:text-sm text-gray-400 mt-0.5">鐵門反鎖的頂樓鐵皮加蓋，視野良好但物資儲備有限。</p>
+        </div>
+
+        <!-- 據點優勢卡片 (Advantages) -->
+        <div class="flex flex-wrap items-center gap-2" id="enclaveAdvantagesList">
+          <!-- 動態顯示目前據點擁有的 Advantage 設施卡 -->
+        </div>
+      </div>
+
+      <!-- 據點三大功能分頁切換列 -->
+      <div class="flex flex-wrap items-center gap-2 border-b border-[#2a323e] pb-2">
+        <button data-enc-tab="ops" class="enc-tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-red-800 text-white border border-red-500 transition">
+          🧭 每日行動與編組
+        </button>
+        <button data-enc-tab="equip" class="enc-tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-[#161b22] text-gray-300 hover:bg-[#1f2630] border border-[#2e3744] transition">
+          🛡️ 裝備倉庫與車庫 <span id="tabEquipBadge" class="ml-1 text-[11px] font-mono-tech text-purple-300">(0 Gear)</span>
+        </button>
+        <button data-enc-tab="present" class="enc-tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-[#161b22] text-gray-300 hover:bg-[#1f2630] border border-[#2e3744] transition">
+          🃏 Present 身分圖鑑 <span id="tabPresentBadge" class="ml-1 text-[11px] font-mono-tech text-amber-300">(0/16)</span>
+        </button>
+      </div>
+
+      <!-- 分頁 1：每日行動與編組 (預設顯示) -->
+      <div id="enclaveTabOps" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- 左側 (6欄)：成員檔案卡 (全 PC 規格 + 創傷雙面說明 + 裝備欄 + Present) -->
+        <div class="lg:col-span-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-gray-300 tracking-wider">📋 據點倖存者名單（全員 PC 規格）</h3>
+            <span id="survivorCountLabel" class="text-xs font-mono-tech text-gray-400">共 1 人（每日消耗 1 食物 / 1 飲水）</span>
+          </div>
+          <div id="survivorCardsContainer" class="grid grid-cols-1 gap-3">
+            <!-- 動態渲染每個倖存者的暗黑寫實檔案卡 -->
+          </div>
+        </div>
+
+        <!-- 右側 (6欄)：外勤自由編組 + 留守五大任務 + 生存編年史 -->
+        <div class="lg:col-span-6 space-y-4">
+          <div class="dark-panel rounded-xl p-4 space-y-3" id="phaseActionPanel">
+            <!-- 依晨間/夜間動態渲染外勤編組與留守內政 -->
+          </div>
+
+          <div class="dark-panel rounded-xl p-4">
+            <h4 class="text-xs font-mono-tech font-bold text-gray-400 mb-2">📜 生存編年史</h4>
+            <div id="enclaveLogBox" class="h-44 overflow-y-auto space-y-1.5 text-xs text-gray-300 pr-1">
+              <!-- 每日事件紀錄 -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分頁 2：裝備倉庫與車庫 (Equipment & Garage) -->
+      <div id="enclaveTabEquip" class="hidden space-y-4">
+        <!-- 動態渲染裝備打造、庫存分配與交通工具維修 -->
+      </div>
+
+      <!-- 分頁 3：Present 16張轉職圖鑑與里程碑 -->
+      <div id="enclaveTabPresent" class="hidden space-y-4">
+        <!-- 動態渲染 16 張 Present 卡片與解鎖進度 -->
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 5: 結局結算 (Game Over / Summary) ==================== -->
+    <section id="screenGameOver" class="hidden my-auto">
+      <div class="dark-panel rounded-xl p-6 sm:p-10 border-t-4 border-t-red-700 max-w-2xl mx-auto text-center space-y-5">
+        <span class="stamp-red text-sm">CASE CLOSED // 檔案終結</span>
+        <h2 id="gameOverTitle" class="text-3xl font-black text-red-500">你的故事在台北街頭畫下句點</h2>
+        <p id="gameOverReason" class="text-sm sm:text-base text-gray-300 leading-relaxed"></p>
+
+        <div class="grid grid-cols-3 gap-3 bg-[#0e1116] border border-[#28313e] rounded-xl p-4 font-mono-tech">
+          <div>
+            <div class="text-xs text-gray-400">存活天數</div>
+            <div id="statDaysSurvived" class="text-2xl font-black text-white mt-1">0 天</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-400">救回倖存者</div>
+            <div id="statRescuedCount" class="text-2xl font-black text-amber-400 mt-1">0 人</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-400">累計遠征次數</div>
+            <div id="statExpeditions" class="text-2xl font-black text-sky-400 mt-1">0 次</div>
+          </div>
+        </div>
+
+        <button onclick="location.reload()" class="px-6 py-3 rounded-lg bg-red-700 hover:bg-red-600 text-white font-bold transition">
+          重新開始新的台北求生
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 通用暗黑寫實決策視窗 (Smart Pause / Make a Plan / Fate / Rules) ==================== -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div id="modalContent" class="dark-panel rounded-xl max-w-2xl w-full p-5 sm:p-6 border-2 border-[#3b4656] shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+      <!-- 動態注入視窗內容 -->
+    </div>
+  </div>
+
+  <script src="js/00-version.js?v=0.1.2"></script>
+  <script src="js/01-audio.js?v=0.1.2"></script>
+  <script src="js/02-data.js?v=0.1.2"></script>
+  <script src="js/03-state.js?v=0.1.2"></script>
+  <script src="js/04-engine.js?v=0.1.2"></script>
+  <script src="js/05-charcreate.js?v=0.1.2"></script>
+  <script src="js/06-expedition.js?v=0.1.2"></script>
+  <script src="js/07-pixel.js?v=0.1.2"></script>
+  <script src="js/08-enclave.js?v=0.1.2"></script>
+  <script src="js/09-plan.js?v=0.1.2"></script>
+  <script src="js/10-night.js?v=0.1.2"></script>
+  <script src="js/11-init.js?v=0.1.2"></script>
+</body>
+</html>
