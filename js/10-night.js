@@ -1,6 +1,28 @@
-    // ============================================================================
-    // 10. 夜間結算與 FATE 命運卡（10 張擴充牌庫 + 屬性透視 + 原地翻牌結算）
-    // ============================================================================
+    function showConfirmModal({ title = '確認', message, confirmLabel = '確定', cancelLabel = '取消', onConfirm }) {
+      if (typeof SoundFX !== 'undefined' && SoundFX.click) SoundFX.click();
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-700 pb-3">
+            <h3 class="text-lg font-black text-white">${title}</h3>
+            <button onclick="closeModal()" class="text-gray-400 hover:text-white px-2">✕</button>
+          </div>
+          <p class="text-sm text-gray-300 leading-relaxed">${message}</p>
+          <div class="flex justify-end gap-2.5 pt-2">
+            <button id="btnConfirmModalCancel" class="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs transition">${cancelLabel}</button>
+            <button id="btnConfirmModalOk" class="px-5 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white font-bold text-xs transition">${confirmLabel}</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('btnConfirmModalCancel').onclick = () => {
+        if (typeof SoundFX !== 'undefined' && SoundFX.click) SoundFX.click();
+        closeModal();
+      };
+      document.getElementById('btnConfirmModalOk').onclick = () => {
+        if (typeof SoundFX !== 'undefined' && SoundFX.click) SoundFX.click();
+        closeModal();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+    }
     function getFatePool() {
       return [
         {

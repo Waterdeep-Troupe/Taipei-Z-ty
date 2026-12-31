@@ -1163,7 +1163,7 @@
         appendExpLog(`🛑 依計畫「見好就收」，小隊帶著戰利品準備撤離！`, 'text-sky-300');
         startReturnTrip();
       } else if (exp.plan.greedMode === 'smart' && usedKg >= exp.maxCarry * 0.65) {
-        appendExpLog(`✅ 已達 65% 負重目標（${usedKg.toFixed(1)}/${exp.maxCarry.toFixed(1)} kg），依「按需拼命」原則提前撤離！`, 'text-emerald-300');
+        appendExpLog(`✅ 已達撤退門檻 ${(exp.maxCarry * 0.65).toFixed(1)} kg（目前 ${usedKg.toFixed(1)}/${exp.maxCarry.toFixed(1)} kg，本輪戰利品一次入帳所以會超過門檻），依「按需拼命」撤離！`, 'text-emerald-300');
         startReturnTrip();
       } else {
         const nextLabel = exp.roomIndex < rooms.length ? rooms[exp.roomIndex] : '深處';

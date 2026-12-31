@@ -313,8 +313,15 @@
       container.querySelectorAll('[data-load-slot]').forEach(b => b.onclick = () => { if (typeof SoundFX !== 'undefined') SoundFX.click(); loadGame(b.dataset.loadSlot); });
       container.querySelectorAll('[data-delete-slot]').forEach(b => b.onclick = () => {
         if (typeof SoundFX !== 'undefined') SoundFX.click();
-        if (!confirm('確定要刪除這筆存檔嗎？刪除後將無法復原。')) return;
-        deleteSave(b.dataset.deleteSlot); renderSaveBanner();
+        showConfirmModal({
+          title: '刪除存檔確認',
+          message: '確定要刪除這筆存檔嗎？刪除後將無法復原。',
+          confirmLabel: '確認刪除',
+          onConfirm: () => {
+            deleteSave(b.dataset.deleteSlot);
+            renderSaveBanner();
+          }
+        });
       });
     }
 
@@ -347,6 +354,17 @@
 
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
+      {
+        version: 'v0.1.10',
+        title: '試玩回報修復',
+        items: [
+          '確認對話框改為頁面內彈窗（結束時段、刪除存檔）',
+          '地圖與計畫時間估計改為約估＋最低耗時，超時風險有提示',
+          '貪婪度改顯示公斤撤退門檻',
+          '出擊勾選與留守任務衝突狀態有標示',
+          '咬傷牌庫每次抽牌都寫入據點紀錄（剩餘張數可稽核）'
+        ]
+      },
       {
         version: 'v0.1.9',
         title: '打造綁製造能力與散彈槍調整',

@@ -90,7 +90,8 @@
         const pos = getMapNodePosition(loc, idx);
         const meta = getLocationDisplayMeta(loc);
         const est = estimateLocationExpeditionMinutes(loc, activeVehicle);
-        const insufficient = est.total > minsLeft;
+        const insufficient = est.minTotal > minsLeft;
+        const overTypical = est.typicalTotal > minsLeft;
         const typeTag = loc.type === 'rescue'
           ? '<span class="text-[9px] px-1 rounded bg-rose-900/90 text-rose-200 border border-rose-600/80 shrink-0">救援</span>'
           : (loc.canRelocate
@@ -122,8 +123,8 @@
               <span class="text-amber-400">危險：${getDangerLabel(loc.danger)}</span>
             </div>
             <div class="text-[10px] font-mono-tech ${meta.status.cls} mt-0.5 truncate">${meta.status.text}</div>
-            <div class="text-[9px] font-mono-tech mt-0.5 ${insufficient ? 'text-red-400 font-bold' : 'text-emerald-300'}">
-              預估 ${formatMinutesText(est.total)}（往返${est.roundTrip}+搜${est.scavenge1}）
+            <div class="text-[9px] font-mono-tech mt-0.5 ${insufficient ? 'text-red-400 font-bold' : (overTypical ? 'text-amber-300 font-bold' : 'text-emerald-300')}">
+              約 ${formatMinutesText(est.typicalTotal)}（最低 ${formatMinutesText(est.minTotal)}）${overTypical && !insufficient ? '・可能超時' : ''}
             </div>
             ${dropHtml}
             ${insufficient ? '<div class="mt-1 inline-block text-[9px] font-black px-1.5 py-0.5 rounded bg-red-900/90 border border-red-500 text-red-100">時間不足</div>' : ''}
@@ -216,10 +217,10 @@
       const expSquad = activeSurvivors.filter(s => GameState.selectedExpeditionIds.includes(s.id));
       if (expSquad.length === 0) return;
 
-      const baseSquadCarry = getSquadCarryKg(expSquad, null);
       const readyVehicles = GameState.vehicles.filter(v => !v.broken);
       const chosenVehId = preselectedVehicleId !== null ? preselectedVehicleId : (GameState.selectedVehicleId || '');
       const initialVeh = getValidVehicleForId(chosenVehId);
+      const baseSquadCarry = getSquadCarryKg(expSquad, null);
       const minsLeft = typeof GameState.phaseMinutesLeft === 'number' ? GameState.phaseMinutesLeft : PHASE_TOTAL_MINUTES;
       const phaseLabel = getPhaseLabel(GameState.phase);
 
@@ -270,8 +271,8 @@
                   <div class="text-[11px] text-gray-400 mt-1 pl-4">${loc.lootFocus}</div>
                   ${poolLineHtml}
                   ${specialDropHtml}
-                  <div data-plan-loc-est="${loc.id}" class="text-[10px] font-mono-tech mt-0.5 pl-4 ${insufficient ? 'text-red-400 font-bold' : 'text-emerald-300'}">
-                    預估往返+1輪：${formatMinutesText(est.total)}（${est.roundTrip}+${est.scavenge1}分）${insufficient ? '［時間不足］' : ''}
+                  <div data-plan-loc-est="${loc.id}" class="text-[10px] font-mono-tech mt-0.5 pl-4 ${insufficient ? 'text-red-400 font-bold' : (est.typicalTotal > minsLeft ? 'text-amber-300 font-bold' : 'text-emerald-300')}">
+                    約 ${formatMinutesText(est.typicalTotal)}（最低 ${formatMinutesText(est.minTotal)}）${insufficient ? '［時間不足］' : (est.typicalTotal > minsLeft ? '・可能超時' : '')}
                   </div>
                 </label>
               `;
@@ -328,9 +329,9 @@
             <div>
               <label class="block text-xs font-bold text-gray-300 mb-1">6. 室內搜刮貪婪度 (Auto Push Luck)</label>
               <select id="planGreed" class="w-full p-2 rounded-lg bg-[#10141a] border border-gray-700 text-xs text-white">
-                <option value="smart">按需拼命（裝滿 65% 負重即撤退）</option>
+                <option value="smart">按需拼命（搜到 ${(baseSquadCarry * 0.65).toFixed(1)} kg 就撤退）</option>
                 <option value="safe">見好就收（只搜第一輪就撤退）</option>
-                <option value="greedy">亡命深搜（搜滿負重或搬空才回頭）</option>
+                <option value="greedy">亡命深搜（搜滿 ${baseSquadCarry.toFixed(1)} kg 或搬空才回頭）</option>
               </select>
             </div>
           </div>
@@ -374,9 +375,18 @@
 
       const refreshPlanTimeUI = () => {
         const curVeh = getValidVehicleForId(vehSel.value);
+        const carry = getSquadCarryKg(expSquad, curVeh);
+        const smartOpt = document.querySelector('#planGreed option[value="smart"]');
+        const safeOpt = document.querySelector('#planGreed option[value="safe"]');
+        const greedyOpt = document.querySelector('#planGreed option[value="greedy"]');
+        if (smartOpt) smartOpt.textContent = `按需拼命（搜到 ${(carry * 0.65).toFixed(1)} kg 就撤退）`;
+        if (safeOpt) safeOpt.textContent = `見好就收（只搜第一輪就撤退）`;
+        if (greedyOpt) greedyOpt.textContent = `亡命深搜（搜滿 ${carry.toFixed(1)} kg 或搬空才回頭）`;
+
         allLocations.forEach(loc => {
           const est = estimateLocationExpeditionMinutes(loc, curVeh);
-          const insufficient = est.total > minsLeft;
+          const insufficient = est.minTotal > minsLeft;
+          const overTypical = est.typicalTotal > minsLeft;
           const card = document.querySelector(`[data-plan-loc-card="${loc.id}"]`);
           const estEl = document.querySelector(`[data-plan-loc-est="${loc.id}"]`);
           const radio = document.querySelector(`input[name="planLoc"][value="${loc.id}"]`);
@@ -385,8 +395,8 @@
             card.className = `block p-2.5 rounded-lg bg-[#12161d] border ${insufficient ? 'border-zinc-800 opacity-55 cursor-not-allowed' : 'border-gray-700 hover:border-red-500 cursor-pointer'}`;
           }
           if (estEl) {
-            estEl.textContent = `預估往返+1輪：${formatMinutesText(est.total)}（${est.roundTrip}+${est.scavenge1}分）${insufficient ? '［時間不足］' : ''}`;
-            estEl.className = `text-[10px] font-mono-tech mt-0.5 pl-4 ${insufficient ? 'text-red-400 font-bold' : 'text-emerald-300'}`;
+            estEl.textContent = `約 ${formatMinutesText(est.typicalTotal)}（最低 ${formatMinutesText(est.minTotal)}）${insufficient ? '［時間不足］' : (overTypical ? '・可能超時' : '')}`;
+            estEl.className = `text-[10px] font-mono-tech mt-0.5 pl-4 ${insufficient ? 'text-red-400 font-bold' : (overTypical ? 'text-amber-300 font-bold' : 'text-emerald-300')}`;
           }
         });
 
@@ -418,11 +428,12 @@
         }
 
         const est = estimateLocationExpeditionMinutes(curLoc, curVeh);
-        const insufficient = est.total > minsLeft;
+        const insufficient = est.minTotal > minsLeft;
+        const overTypical = est.typicalTotal > minsLeft;
         summaryEl.textContent = insufficient
-          ? `時間不足：預估需 ${formatMinutesText(est.total)}，超過${phaseLabel}剩餘 ${formatMinutesText(minsLeft)}`
-          : `預估基礎耗時：${formatMinutesText(est.total)}（往返 ${est.roundTrip} 分＋首輪搜刮 ${est.scavenge1} 分；遭遇每場 +${STREET_ENCOUNTER_MINUTES} 分）`;
-        summaryEl.className = `text-[11px] font-mono-tech mt-1.5 ${insufficient ? 'text-red-400 font-bold' : 'text-emerald-300'}`;
+          ? `時間不足：最低耗時需 ${formatMinutesText(est.minTotal)}，超過${phaseLabel}剩餘 ${formatMinutesText(minsLeft)}`
+          : `預估耗時：約 ${formatMinutesText(est.typicalTotal)}（往返 ${est.roundTrip} 分＋搜刮約 3 輪 ${est.scavenge1 * 3} 分＋遭遇預留 ${STREET_ENCOUNTER_MINUTES} 分；最低 ${formatMinutesText(est.minTotal)}）${overTypical ? ' ｜ ⚠️ 以約 3 輪搜刮估計可能超過本時段，選「見好就收」可壓在最低耗時附近' : ''}`;
+        summaryEl.className = `text-[11px] font-mono-tech mt-1.5 ${insufficient ? 'text-red-400 font-bold' : (overTypical ? 'text-amber-300 font-bold' : 'text-emerald-300')}`;
         startBtn.disabled = insufficient;
         startBtn.classList.toggle('opacity-50', insufficient);
         startBtn.classList.toggle('cursor-not-allowed', insufficient);
@@ -449,7 +460,7 @@
         const vehicleId = vehSel.value;
         const curVeh = getValidVehicleForId(vehicleId);
         const isRelocation = relocChk.checked && loc.canRelocate && minsLeft >= PHASE_TOTAL_MINUTES;
-        if (!isRelocation && estimateLocationExpeditionMinutes(loc, curVeh).total > minsLeft) {
+        if (!isRelocation && estimateLocationExpeditionMinutes(loc, curVeh).minTotal > minsLeft) {
           refreshPlanTimeUI();
           return;
         }

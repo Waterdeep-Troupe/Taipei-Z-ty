@@ -251,21 +251,30 @@
           <!-- 2. 據點留守組六大任務指派區 -->
           <div class="bg-[#0e131a] border border-sky-900/50 rounded-lg p-3 space-y-2">
             <div class="text-xs font-bold text-sky-400">🏠 據點留守任務（本時段尚未出擊 ${stayEligibleSquad.length} 人，結束${phaseLabel}時結算，產出減半取整）</div>
+            <div class="text-[11px] text-amber-400/90 font-mono-tech mb-1">勾選外勤的成員若實際出擊，本時段不結算留守；只勾選未出發者照留守結算。</div>
             ${stayEligibleSquad.length === 0 ? `<p class="text-xs text-gray-500">全員本時段皆曾出擊，結束${phaseLabel}時無留守產出。</p>` : `
               <div class="space-y-2">
                 ${stayEligibleSquad.map(s => {
                   const curTask = GameState.stayAssignments[s.id] || 'barricade';
+                  const isCheckedExp = GameState.selectedExpeditionIds.includes(s.id);
+                  const cardBorder = isCheckedExp ? 'border-amber-500/80 bg-amber-950/20' : 'border-gray-800 bg-[#141922]';
                   return `
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 bg-[#141922] p-2 rounded border border-gray-800 text-xs">
-                      <span class="font-bold text-white">${s.name} <span class="text-[10px] text-gray-400">(求:${getEffectiveStat(s,'survival')} 膽:${getEffectiveStat(s,'steel')} 情:${getEffectiveStat(s,'soul')})</span></span>
-                      <select data-stay-id="${s.id}" class="stay-task-select p-1.5 rounded bg-[#0b0e13] border border-gray-700 text-xs text-amber-200">
-                        <option value="barricade" ${curTask==='barricade'?'selected':''}>🔨 1. 加固圍籬（求生｜每時段防禦+1~2，減半取整）</option>
-                        <option value="forage_water" ${curTask==='forage_water'?'selected':''}>💧 2. 雨水收集與採集（求生｜每時段產出減半取整）</option>
-                        <option value="lookout" ${curTask==='lookout'?'selected':''}>🔭 3. 高處警戒（膽識｜預覽命運＆防夜襲）</option>
-                        <option value="camp_work" ${curTask==='camp_work'?'selected':''}>🍲 4. 烹飪與修補（求生｜全員清壓＆修車）</option>
-                        <option value="open_up" ${curTask==='open_up'?'selected':''}>💬 5. 談心療傷（情義｜降壓＆揭露Past）</option>
-                        <option value="advantage" ${curTask==='advantage'?'selected':''}>⚙️ 6. 操作據點設施（求生｜數值減半取整）</option>
-                      </select>
+                    <div class="flex flex-col gap-1.5 p-2 rounded border text-xs ${cardBorder}">
+                      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                        <div class="flex items-center gap-2">
+                          <span class="font-bold text-white">${s.name} <span class="text-[10px] text-gray-400">(求:${getEffectiveStat(s,'survival')} 膽:${getEffectiveStat(s,'steel')} 情:${getEffectiveStat(s,'soul')})</span></span>
+                          ${isCheckedExp ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-600 text-amber-300 font-bold">已勾選出擊</span>' : ''}
+                        </div>
+                        <select data-stay-id="${s.id}" class="stay-task-select p-1.5 rounded bg-[#0b0e13] border border-gray-700 text-xs text-amber-200">
+                          <option value="barricade" ${curTask==='barricade'?'selected':''}>🔨 1. 加固圍籬（求生｜每時段防禦+1~2，減半取整）</option>
+                          <option value="forage_water" ${curTask==='forage_water'?'selected':''}>💧 2. 雨水收集與採集（求生｜每時段產出減半取整）</option>
+                          <option value="lookout" ${curTask==='lookout'?'selected':''}>🔭 3. 高處警戒（膽識｜預覽命運＆防夜襲）</option>
+                          <option value="camp_work" ${curTask==='camp_work'?'selected':''}>🍲 4. 烹飪與修補（求生｜全員清壓＆修車）</option>
+                          <option value="open_up" ${curTask==='open_up'?'selected':''}>💬 5. 談心療傷（情義｜降壓＆揭露Past）</option>
+                          <option value="advantage" ${curTask==='advantage'?'selected':''}>⚙️ 6. 操作據點設施（求生｜數值減半取整）</option>
+                        </select>
+                      </div>
+                      <div class="text-[10px] text-gray-400">若本時段實際出擊，此留守任務不結算；未出擊則照此結算</div>
                     </div>
                   `;
                 }).join('')}
@@ -403,7 +412,15 @@
         const msg = minsLeft > 0
           ? `確定要提前結束${curLabel}（尚餘 ${formatMinutesText(minsLeft)}）並推進至${nextLabel}嗎？本時段尚未出擊的成員將結算留守任務（產出減半取整）。`
           : `確定要結束${curLabel}並推進至${nextLabel}嗎？`;
-        if (!confirm(msg)) return;
+        showConfirmModal({
+          title: `結束${curLabel}確認`,
+          message: msg,
+          confirmLabel: `確定推進至${nextLabel}`,
+          onConfirm: () => {
+            advanceDayPhase({ ...options, skipConfirm: true });
+          }
+        });
+        return;
       }
 
       const activeSurvivors = GameState.survivors.filter(s => !s.broken);

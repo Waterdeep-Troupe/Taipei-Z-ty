@@ -23,9 +23,18 @@
       updateHUD();
     }
 
+    // 效果訊息直接保留，此處寫入稽核行
     function drawFromBiteDeck() {
       if (GameState.biteDeck.length === 0) initBiteDeck();
       const card = GameState.biteDeck.pop();
+      const remText = `${GameState.biteDeck.length}/15`;
+      if (typeof addEnclaveLog === 'function') {
+        if (card.type === 'bite') {
+          addEnclaveLog(`🦷 咬傷牌庫抽牌：【${card.label}】（牌庫已重新洗牌，剩餘 15/15）`, 'text-red-500 font-bold');
+        } else {
+          addEnclaveLog(`🦷 咬傷牌庫抽牌：【${card.label}】（剩餘 ${remText}）`, 'text-amber-300 font-mono-tech');
+        }
+      }
       if (card.type === 'bite') {
         SoundFX.biteAlert();
         // 規則書 p.18: 抽到 Bite 卡後立刻將所有 15 張重洗
@@ -196,7 +205,9 @@
       const pool = (GameState.locationPools && GameState.locationPools[loc.id]) ? GameState.locationPools[loc.id] : loc.pool;
       const roundTrip = calcRoundTripMinutes(loc.dist || 1000, vehicle);
       const scavenge1 = calcScavengeRoundMinutes(loc, pool);
-      return { roundTrip, scavenge1, total: roundTrip + scavenge1 };
+      const minTotal = roundTrip + scavenge1;
+      const typicalTotal = roundTrip + scavenge1 * 3 + STREET_ENCOUNTER_MINUTES;
+      return { roundTrip, scavenge1, minTotal, typicalTotal, total: minTotal };
     }
 
     function calcExpeditionActualMinutes(exp) {
