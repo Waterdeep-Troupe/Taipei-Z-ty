@@ -361,7 +361,7 @@
       helicopter: { id: 'helicopter', name: '直升機',   icon: '🚁', desc: '抽求生：高空偵察周邊安全路線（下次搜刮收益翻倍）。', exhausted: false }
     };
 
-    // 台北探索與據點轉移地點庫
+    // 台北探索與據點轉移地點庫（13 地點四資源池制）
     const TAIPEI_LOCATIONS = [
       {
         id: 'conv_store',
@@ -372,7 +372,11 @@
         lootFocus: '食物與瓶裝水',
         desc: '鐵捲門拉下一半，貨架上還散落著飯糰、泡麵與礦泉水。',
         rooms: ['1F 破損自動門', '1F 飲料冷藏櫃', '1F 倉庫貨架'],
-        canRelocate: false
+        canRelocate: false,
+        pool: { food: 80, water: 60, meds: 6, fuel: 0 },
+        decayRate: 0.15,
+        gearBias: 'low',
+        specialDrops: []
       },
       {
         id: 'pharmacy',
@@ -383,7 +387,13 @@
         lootFocus: '抗生素、急救包與少量物資',
         desc: '玻璃櫥窗碎裂，處方藥櫃後方傳來抓門聲，但裡面有珍貴的醫療用品。',
         rooms: ['1F 開放式藥妝區', '1F 處方調劑室', 'B1 醫療耗材庫'],
-        canRelocate: false
+        canRelocate: false,
+        pool: { food: 10, water: 15, meds: 40, fuel: 0 },
+        decayRate: 0.10,
+        gearBias: 'low',
+        specialDrops: [
+          { itemId: 'medkit', name: '野戰急救包', stock: 2 }
+        ]
       },
       {
         id: 'hardware',
@@ -394,11 +404,131 @@
         lootFocus: '建材防禦物資與近戰工具',
         desc: '堆滿角鋼、鐵絲網與發電機零件的老店，是加固據點的寶庫。',
         rooms: ['1F 五金工具牆', '1F 建材堆置區', '2F 老闆辦公室'],
-        canRelocate: false
+        canRelocate: false,
+        pool: { food: 0, water: 5, meds: 2, fuel: 10 },
+        decayRate: 0.05,
+        gearBias: 'high',
+        specialDrops: [
+          { itemId: 'machete', name: '精鋼開山刀', stock: 1 },
+          { itemId: 'flashlight', name: '戰術強光手電筒', stock: 1 }
+        ]
       },
       {
-        id: 'mrt_station',
-        name: '捷運地下街機房（可轉移據點）',
+        id: 'market',
+        name: '東門傳統市場',
+        type: 'scavenge',
+        dist: 1200,
+        danger: 2,
+        lootFocus: '大量乾糧食物與飲水',
+        desc: '鐵皮遮雨棚下堆滿翻倒的菜籃與冷凍櫃，腐敗氣息混雜其中，但仍有大量耐放食材與飲水。',
+        rooms: ['1F 騎樓生鮮菜攤區', '1F 鐵皮肉鋪與乾貨巷', '2F 市場管理室'],
+        canRelocate: false,
+        pool: { food: 150, water: 40, meds: 5, fuel: 5 },
+        decayRate: 0.20,
+        gearBias: 'low',
+        specialDrops: []
+      },
+      {
+        id: 'night_market',
+        name: '饒河街夜市',
+        type: 'scavenge',
+        dist: 1800,
+        danger: 2,
+        lootFocus: '食物、飲水與攤販燃料',
+        desc: '熄燈的觀光夜市招牌垂掛半空，長街兩側攤車與備料冰櫃裡還留有不少食物與備用燃料。',
+        rooms: ['牌樓入口攤販街', '中段藥燉排骨與鐵板區', '後段慈祐宮旁倉庫巷'],
+        canRelocate: false,
+        pool: { food: 100, water: 50, meds: 3, fuel: 15 },
+        decayRate: 0.20,
+        gearBias: 'mid',
+        specialDrops: [
+          { itemId: 'machete', name: '開山刀', stock: 1 }
+        ]
+      },
+      {
+        id: 'school',
+        name: '市立高中校園',
+        type: 'scavenge',
+        dist: 1500,
+        danger: 2,
+        lootFocus: '食物、飲水、藥品與社團武器',
+        desc: '鐵門半掩的校園操場空曠寂靜，員生社、健康中心與社團器材室裡可能藏著防身傢伙。',
+        rooms: ['1F 警衛室與穿堂', '1F 員生社與保健室', '2F 體育器材室與社團教室'],
+        canRelocate: false,
+        pool: { food: 60, water: 40, meds: 10, fuel: 0 },
+        decayRate: 0.08,
+        gearBias: 'mid',
+        specialDrops: [
+          { itemId: 'wooden_sword', name: '木刀', stock: 1 },
+          { itemId: 'baseball_bat', name: '球棒', stock: 1 }
+        ]
+      },
+      {
+        id: 'gas_station',
+        name: '中油加油站',
+        type: 'scavenge',
+        dist: 1600,
+        danger: 3,
+        lootFocus: '大量汽油與少量商店補給',
+        desc: '棄置車輛堵在加油島前，一旦發生碰撞或交火極易引來屍群，但油槽與油桶是稀缺的燃料寶庫。',
+        rooms: ['戶外加油島棚架', '1F 快潔商店與收銀櫃', '後方油槽與機具儲藏室'],
+        canRelocate: false,
+        pool: { food: 15, water: 20, meds: 2, fuel: 80 },
+        decayRate: 0.12,
+        gearBias: 'mid',
+        specialDrops: []
+      },
+      {
+        id: 'temple',
+        name: '龍山寺',
+        type: 'scavenge',
+        dist: 1700,
+        danger: 1,
+        lootFocus: '平安米食物與淨水',
+        desc: '厚實的石牆與木門擋住多數遊蕩喪屍，香客留下的供品與後殿儲藏室的平安米能暫解燃眉之急。',
+        rooms: ['山門前廣場與供桌', '正殿兩側迴廊', '後殿平安米與香油儲藏室'],
+        canRelocate: false,
+        pool: { food: 40, water: 30, meds: 5, fuel: 2 },
+        decayRate: 0.05,
+        gearBias: 'low',
+        specialDrops: []
+      },
+      {
+        id: 'department',
+        name: '信義區百貨公司',
+        type: 'scavenge',
+        dist: 2000,
+        danger: 3,
+        lootFocus: '綜合糧水、藥品與戶外裝備',
+        desc: '斷電的挑高中庭深不見底，但地下美食街、精品超市與戶外專櫃裡積存著大量高級物資。',
+        rooms: ['1F 精品大廳與手扶梯', 'B2 美食街與精品超市', '5F 戶外運動用品樓層'],
+        canRelocate: false,
+        pool: { food: 120, water: 80, meds: 20, fuel: 10 },
+        decayRate: 0.10,
+        gearBias: 'mid',
+        specialDrops: [
+          { itemId: 'backpack', name: '大型登山背包', stock: 2 },
+          { itemId: 'leather', name: '厚重防咬皮衣', stock: 1 }
+        ]
+      },
+      {
+        id: 'library',
+        name: '市立圖書館總館',
+        type: 'scavenge',
+        dist: 1400,
+        danger: 1,
+        lootFocus: '低風險零件與少量飲水',
+        desc: '整棟鋼骨建築異常安靜，糧食寥寥無幾，但威脅度極低且機電層能拆出不少可用零件。',
+        rooms: ['1F 服務台與報刊閱覽室', '3F 台灣資料與書庫區', 'B1 茶水間與機電走道'],
+        canRelocate: false,
+        pool: { food: 5, water: 10, meds: 2, fuel: 0 },
+        decayRate: 0.03,
+        gearBias: 'mid',
+        specialDrops: []
+      },
+      {
+        id: 'metro',
+        name: '捷運地下街機房',
         type: 'landmark',
         dist: 1700,
         danger: 3,
@@ -406,6 +536,12 @@
         desc: '厚重的防爆水密門與備用發電機，易守難攻的地下堡壘。',
         rooms: ['B1 驗票閘門大廳', 'B2 商店街走廊', 'B3 中央機房控制室'],
         canRelocate: true,
+        pool: { food: 80, water: 60, meds: 15, fuel: 20 },
+        decayRate: 0.08,
+        gearBias: 'mid',
+        specialDrops: [
+          { itemId: 'flashlight', name: '戰術強光手電筒', stock: 1 }
+        ],
         enclaveSpec: {
           name: '捷運地下街地下堡壘',
           desc: '防爆鐵門阻絕了地面屍海，備用發電機與通風系統維持著微弱光明。',
@@ -414,8 +550,8 @@
         }
       },
       {
-        id: 'precinct',
-        name: '中正區警察分局（可轉移據點）',
+        id: 'police_station',
+        name: '中正區警察分局',
         type: 'landmark',
         dist: 1900,
         danger: 3,
@@ -423,6 +559,14 @@
         desc: '設有拘留室鐵柵欄與槍械庫的混凝土建築，周邊有不少遊蕩的感染警員。',
         rooms: ['1F 勤務指揮中心', '2F 偵查隊辦公室', 'B1 證物與武器庫'],
         canRelocate: true,
+        pool: { food: 20, water: 30, meds: 15, fuel: 10 },
+        decayRate: 0.05,
+        gearBias: 'high',
+        specialDrops: [
+          { itemId: 'riot_vest', name: '防刺背心', stock: 1 },
+          { itemId: 'shotgun', name: '鎮暴散彈槍', stock: 1 },
+          { itemId: 'baton', name: '警用伸縮甩棍', stock: 2 }
+        ],
         enclaveSpec: {
           name: '中正分局武裝據點',
           desc: '高牆鐵網與拘留室提供了絕佳防禦，地下車庫與武器庫更是求生關鍵。',
@@ -432,7 +576,7 @@
       },
       {
         id: 'hospital',
-        name: '市立聯合醫院大樓（可轉移據點）',
+        name: '市立聯合醫院大樓',
         type: 'landmark',
         dist: 2200,
         danger: 4,
@@ -440,6 +584,12 @@
         desc: '災變初期最混亂的重災區，但擁有全台北最完整的醫務室、餐廳與頂樓停機坪。',
         rooms: ['1F 急診檢傷大廳', '3F 住院病房走廊', '5F 職員餐廳與藥局'],
         canRelocate: true,
+        pool: { food: 60, water: 80, meds: 120, fuel: 20 },
+        decayRate: 0.10,
+        gearBias: 'mid',
+        specialDrops: [
+          { itemId: 'medkit', name: '野戰急救包', stock: 2 }
+        ],
         enclaveSpec: {
           name: '市立聯合醫院避難中心',
           desc: '擁有完善醫療設施、大型廚房與隔離病房的終極據點，但需要大量人力防守。',

@@ -81,6 +81,7 @@
           selectedVehicleId: GameState.selectedVehicleId || '',
           survivors: Array.isArray(GameState.survivors) ? GameState.survivors : [],
           dynamicLocations: Array.isArray(GameState.dynamicLocations) ? GameState.dynamicLocations : [],
+          locationPools: typeof cloneLocationPools === 'function' ? cloneLocationPools(GameState.locationPools) : {},
           enclaveLogs: Array.isArray(GameState.enclaveLogs) ? GameState.enclaveLogs : [],
           statsSummary: GameState.statsSummary || { rescued: 0, expeditions: 0 },
           speedMultiplier: GameState.speedMultiplier || 1
@@ -197,6 +198,9 @@
       GameState.selectedExpeditionIds = Array.isArray(s.selectedExpeditionIds) ? [...s.selectedExpeditionIds] : [];
       GameState.selectedVehicleId = s.selectedVehicleId || '';
       GameState.dynamicLocations = Array.isArray(s.dynamicLocations) ? s.dynamicLocations : [];
+      if (typeof ensureLocationPools === 'function') {
+        ensureLocationPools(s.locationPools);
+      }
       GameState.enclaveLogs = Array.isArray(s.enclaveLogs) ? s.enclaveLogs : [];
       GameState.statsSummary = { rescued: 0, expeditions: 0, ...(s.statsSummary && typeof s.statsSummary === 'object' ? s.statsSummary : {}) };
       GameState.speedMultiplier = typeof s.speedMultiplier === 'number' ? s.speedMultiplier : 1;
@@ -330,6 +334,11 @@
 
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
+      {
+        version: 'v0.1.6',
+        title: '地點與資源池',
+        items: ['地點改為四資源池制：13 個地點、每日衰減、特色掉落表']
+      },
       {
         version: 'v0.1.5',
         title: '多存檔欄',

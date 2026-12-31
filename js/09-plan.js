@@ -25,7 +25,24 @@
           <div>
             <label class="block text-xs font-bold text-gray-300 mb-1.5">1. 選擇台北目標地點</label>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1" id="planLocGrid">
-              ${allLocations.map((loc, idx) => `
+              ${allLocations.map((loc, idx) => {
+                let poolLineHtml = '';
+                if (loc.pool) {
+                  const initTotal = (loc.pool.food || 0) + (loc.pool.water || 0) + (loc.pool.meds || 0) + (loc.pool.fuel || 0);
+                  const curPool = (GameState.locationPools && GameState.locationPools[loc.id]) ? GameState.locationPools[loc.id] : loc.pool;
+                  const curTotal = (curPool.food || 0) + (curPool.water || 0) + (curPool.meds || 0) + (curPool.fuel || 0);
+                  const pct = initTotal > 0 ? Math.round((curTotal / initTotal) * 100) : 0;
+                  const resRank = [
+                    { label: '食物', val: curTotal > 0 ? (curPool.food || 0) : (loc.pool.food || 0) },
+                    { label: '飲水', val: curTotal > 0 ? (curPool.water || 0) : (loc.pool.water || 0) },
+                    { label: '藥品', val: curTotal > 0 ? (curPool.meds || 0) : (loc.pool.meds || 0) },
+                    { label: '汽油', val: curTotal > 0 ? (curPool.fuel || 0) : (loc.pool.fuel || 0) }
+                  ].filter(r => r.val > 0).sort((a, b) => b.val - a.val);
+                  const mainRes = resRank.length > 0 ? resRank.slice(0, 2).map(r => r.label).join('・') : '無資源';
+                  const gearHint = loc.gearBias === 'high' ? '・零件高產' : '';
+                  poolLineHtml = `<div class="text-[10px] font-mono-tech text-emerald-300/90 mt-0.5 pl-4">剩餘 ${pct}%（${curTotal}/${initTotal}）｜主產：${mainRes}${gearHint}</div>`;
+                }
+                return `
                 <label class="cursor-pointer block p-2.5 rounded-lg bg-[#12161d] border border-gray-700 hover:border-red-500">
                   <div class="flex items-center justify-between">
                     <div class="flex items-center gap-1.5">
@@ -35,8 +52,10 @@
                     <span class="text-[10px] font-mono-tech text-amber-400">${loc.dist}m / 危:${loc.danger}</span>
                   </div>
                   <div class="text-[11px] text-gray-400 mt-1 pl-4">${loc.lootFocus}</div>
+                  ${poolLineHtml}
                 </label>
-              `).join('')}
+              `;
+              }).join('')}
             </div>
           </div>
 

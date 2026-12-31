@@ -51,6 +51,7 @@
       // 全 PC 化倖存者陣容 (第一位為主角)
       survivors: [],
       dynamicLocations: [], // 解鎖的救援點
+      locationPools: {}, // { [locId]: { food, water, meds, fuel, drops: { itemId: stock } } }
       enclaveLogs: [],
       statsSummary: { rescued: 0, expeditions: 0 },
 
@@ -92,4 +93,112 @@
       if (pc.presentId === undefined) pc.presentId = null;
       return pc;
     }
+
+    function createInitialLocationPools() {
+      const pools = {};
+      if (typeof TAIPEI_LOCATIONS !== 'undefined' && Array.isArray(TAIPEI_LOCATIONS)) {
+        TAIPEI_LOCATIONS.forEach(loc => {
+          const p = loc.pool || {};
+          const drops = {};
+          if (Array.isArray(loc.specialDrops)) {
+            loc.specialDrops.forEach(d => {
+              if (d && d.itemId) {
+                drops[d.itemId] = (drops[d.itemId] || 0) + (typeof d.stock === 'number' ? d.stock : 0);
+              }
+            });
+          }
+          pools[loc.id] = {
+            food: p.food || 0,
+            water: p.water || 0,
+            meds: p.meds || 0,
+            fuel: p.fuel || 0,
+            drops
+          };
+        });
+      }
+      return pools;
+    }
+
+    function cloneLocationPools(pools) {
+      const out = {};
+      if (!pools || typeof pools !== 'object') return out;
+      Object.keys(pools).forEach(locId => {
+        const src = pools[locId];
+        if (!src || typeof src !== 'object') return;
+        const drops = {};
+        if (src.drops && typeof src.drops === 'object') {
+          Object.keys(src.drops).forEach(itemId => {
+            drops[itemId] = Number(src.drops[itemId]) || 0;
+          });
+        }
+        out[locId] = {
+          food: Number(src.food) || 0,
+          water: Number(src.water) || 0,
+          meds: Number(src.meds) || 0,
+          fuel: Number(src.fuel) || 0,
+          drops
+        };
+      });
+      return out;
+    }
+
+    function ensureLocationPools(savedPools) {
+      const initial = createInitialLocationPools();
+      if (!savedPools || typeof savedPools !== 'object') {
+        GameState.locationPools = initial;
+        return GameState.locationPools;
+      }
+      const merged = {};
+      Object.keys(initial).forEach(locId => {
+        const src = savedPools[locId];
+        const def = initial[locId];
+        if (src && typeof src === 'object') {
+          const drops = {};
+          if (src.drops && typeof src.drops === 'object') {
+            Object.keys(src.drops).forEach(itemId => {
+              const val = Number(src.drops[itemId]);
+              if (Number.isFinite(val) && val >= 0) drops[itemId] = Math.floor(val);
+            });
+          } else {
+            Object.assign(drops, def.drops);
+          }
+          merged[locId] = {
+            food: Number.isFinite(Number(src.food)) ? Math.max(0, Math.floor(Number(src.food))) : def.food,
+            water: Number.isFinite(Number(src.water)) ? Math.max(0, Math.floor(Number(src.water))) : def.water,
+            meds: Number.isFinite(Number(src.meds)) ? Math.max(0, Math.floor(Number(src.meds))) : def.meds,
+            fuel: Number.isFinite(Number(src.fuel)) ? Math.max(0, Math.floor(Number(src.fuel))) : def.fuel,
+            drops
+          };
+        } else {
+          merged[locId] = def;
+        }
+      });
+      GameState.locationPools = merged;
+      return GameState.locationPools;
+    }
+
+    function initLocationPools() {
+      GameState.locationPools = createInitialLocationPools();
+      return GameState.locationPools;
+    }
+
+    function applyLocationDecay() {
+      if (!GameState.locationPools || typeof GameState.locationPools !== 'object' || Object.keys(GameState.locationPools).length === 0) {
+        initLocationPools();
+      } else {
+        ensureLocationPools(GameState.locationPools);
+      }
+      if (typeof TAIPEI_LOCATIONS === 'undefined' || !Array.isArray(TAIPEI_LOCATIONS)) return;
+      TAIPEI_LOCATIONS.forEach(loc => {
+        const pool = GameState.locationPools[loc.id];
+        if (!pool) return;
+        const rate = typeof loc.decayRate === 'number' ? loc.decayRate : 0;
+        const factor = 1 - rate;
+        ['food', 'water', 'meds', 'fuel'].forEach(res => {
+          pool[res] = Math.max(0, Math.floor((pool[res] || 0) * factor));
+        });
+      });
+    }
+
+    GameState.locationPools = createInitialLocationPools();
 

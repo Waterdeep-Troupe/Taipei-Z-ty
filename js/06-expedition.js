@@ -1213,7 +1213,7 @@
       GameState.enclave.gearPoints += exp.loot.gearPoints;
 
       // 若佔領警察分局且車庫沒有警車，自動獲得一輛警用巡邏車！
-      if (loc.id === 'precinct' && !GameState.vehicles.some(v => v.type === 'police_car')) {
+      if ((loc.id === 'police_station' || loc.id === 'precinct') && !GameState.vehicles.some(v => v.type === 'police_car')) {
         GameState.vehicles.push({ id: `veh_${Date.now()}`, ...VEHICLE_SPECS.police_car, broken: false });
         addEnclaveLog(`🚓 清理分局地下車庫時發現一輛完好的「警用巡邏車」！`, 'text-sky-300 font-bold');
       }

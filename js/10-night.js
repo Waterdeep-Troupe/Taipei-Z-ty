@@ -395,6 +395,7 @@
         GameState.day += 1;
         GameState.phase = 'morning';
         GameState.nightStep = 'rest';
+        if (typeof applyLocationDecay === 'function') applyLocationDecay();
         renderEnclaveScreen();
         saveGame('night_settlement_complete');
 

@@ -154,6 +154,7 @@
     function startOutbreakPrologue(choice) {
       SoundFX.click();
       initBiteDeck();
+      if (typeof initLocationPools === 'function') initLocationPools();
 
       const { heroName, past, scenario } = GameState.currentOutbreak;
       const hero = ensureSurvivorFields({

@@ -1,2 +1,2 @@
-    const TPZ_VERSION = '0.1.5';
+    const TPZ_VERSION = '0.1.6';
 
