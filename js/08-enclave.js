@@ -291,6 +291,7 @@
             GameState.phase = 'night';
             GameState.nightStep = 'rest';
             renderEnclaveScreen();
+            saveGame('stay_only_to_night');
             if (stayReports.length > 0) {
               renderOutcomeOnlyModal({
                 title: '📋 今日據點留守內政執行報告',

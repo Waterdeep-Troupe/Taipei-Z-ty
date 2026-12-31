@@ -1161,6 +1161,7 @@
       updateHUD();
       renderEnclaveScreen();
       switchScreen('enclave');
+      saveGame('enter_enclave_prologue');
     }
 
     function completeExpedition() {
@@ -1192,6 +1193,7 @@
         updateHUD();
         renderEnclaveScreen();
         switchScreen('enclave');
+        saveGame('expedition_return');
       }, 900);
     }
 
@@ -1228,6 +1230,7 @@
         updateHUD();
         renderEnclaveScreen();
         switchScreen('enclave');
+        saveGame('relocation_return');
       }, 1000);
     }
 

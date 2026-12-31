@@ -396,6 +396,7 @@
         GameState.phase = 'morning';
         GameState.nightStep = 'rest';
         renderEnclaveScreen();
+        saveGame('night_settlement_complete');
 
         // 第 7 天起解鎖「台北撤離廣播終局抉擇」
         if (GameState.day === 7) {
