@@ -108,6 +108,36 @@
       return Math.max(0, val);
     }
 
+    // 計算個人負重上限 (kg)：基礎 8kg + 登山包 +6kg + 求生有效值 >= 3 者 +2kg
+    function getMemberCarryKg(pc) {
+      if (!pc) return 8;
+      const base = 8;
+      const bagBonus = (pc.equip && pc.equip.utility === 'backpack') ? (EQUIPMENT_CATALOG.backpack.carryBonus || 6) : 0;
+      const survivalBonus = getEffectiveStat(pc, 'survival') >= 3 ? 2 : 0;
+      return base + bagBonus + survivalBonus;
+    }
+
+    // 計算小隊總負重上限 (kg)：成員負重總和 + 完好載具 carry
+    function getSquadCarryKg(squad, vehicle = null) {
+      const membersKg = (squad || []).reduce((sum, s) => sum + getMemberCarryKg(s), 0);
+      const vehCarry = (vehicle && !vehicle.broken)
+        ? ((typeof VEHICLE_SPECS !== 'undefined' && vehicle.type && VEHICLE_SPECS[vehicle.type]) ? VEHICLE_SPECS[vehicle.type].carry : (vehicle.carry || 0))
+        : 0;
+      return Math.round((membersKg + vehCarry) * 10) / 10;
+    }
+
+    // 計算戰利品目前總重 (kg)
+    function getCurrentCarryKg(loot) {
+      if (!loot) return 0;
+      const kg =
+        (loot.food || 0) * RESOURCE_WEIGHTS.food +
+        (loot.water || 0) * RESOURCE_WEIGHTS.water +
+        (loot.meds || 0) * RESOURCE_WEIGHTS.meds +
+        (loot.fuel || 0) * RESOURCE_WEIGHTS.fuel +
+        (loot.defense || 0) * RESOURCE_WEIGHTS.defense;
+      return Math.round(kg * 10) / 10;
+    }
+
     function getTotalEnclaveDefense() {
       const activeSurvivors = GameState.survivors.filter(s => !s.broken);
       const staySquad = GameState.screen === 'expedition' && GameState.expedition

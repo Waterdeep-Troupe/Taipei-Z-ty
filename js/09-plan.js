@@ -1,6 +1,19 @@
     // ============================================================================
     // 9. 出發前作戰計畫視窗 (Make a Plan Modal - 含載具與負重預覽)
     // ============================================================================
+    function getPoolStatusLabel(pct) {
+      if (pct >= 90) return { text: '物資充沛', cls: 'text-emerald-300/90' };
+      if (pct >= 60) return { text: '尚有不少', cls: 'text-sky-300/90' };
+      if (pct >= 35) return { text: '已被搜刮過', cls: 'text-amber-300/90' };
+      if (pct >= 15) return { text: '所剩不多', cls: 'text-orange-400/90' };
+      return { text: '幾乎搬空', cls: 'text-red-400/90' };
+    }
+
+    function getDangerLabel(danger) {
+      const map = { 1: '低', 2: '中', 3: '高', 4: '極高' };
+      return map[danger] || String(danger);
+    }
+
     function openMakeAPlanModal() {
       SoundFX.click();
       const allLocations = [...GameState.dynamicLocations, ...TAIPEI_LOCATIONS];
@@ -8,7 +21,7 @@
       const expSquad = activeSurvivors.filter(s => GameState.selectedExpeditionIds.includes(s.id));
       if (expSquad.length === 0) return;
 
-      const baseSquadCarry = expSquad.reduce((sum, s) => sum + 4 + (s.equip && s.equip.utility === 'backpack' ? 3 : 0), 0);
+      const baseSquadCarry = getSquadCarryKg(expSquad, null);
       const readyVehicles = GameState.vehicles.filter(v => !v.broken);
 
       showModal(`
@@ -27,11 +40,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1" id="planLocGrid">
               ${allLocations.map((loc, idx) => {
                 let poolLineHtml = '';
+                let specialDropHtml = '';
+                const curPool = (GameState.locationPools && GameState.locationPools[loc.id]) ? GameState.locationPools[loc.id] : loc.pool;
                 if (loc.pool) {
                   const initTotal = (loc.pool.food || 0) + (loc.pool.water || 0) + (loc.pool.meds || 0) + (loc.pool.fuel || 0);
-                  const curPool = (GameState.locationPools && GameState.locationPools[loc.id]) ? GameState.locationPools[loc.id] : loc.pool;
                   const curTotal = (curPool.food || 0) + (curPool.water || 0) + (curPool.meds || 0) + (curPool.fuel || 0);
-                  const pct = initTotal > 0 ? Math.round((curTotal / initTotal) * 100) : 0;
+                  const pct = initTotal > 0 ? (curTotal / initTotal) * 100 : 0;
+                  const status = getPoolStatusLabel(pct);
                   const resRank = [
                     { label: '食物', val: curTotal > 0 ? (curPool.food || 0) : (loc.pool.food || 0) },
                     { label: '飲水', val: curTotal > 0 ? (curPool.water || 0) : (loc.pool.water || 0) },
@@ -40,7 +55,19 @@
                   ].filter(r => r.val > 0).sort((a, b) => b.val - a.val);
                   const mainRes = resRank.length > 0 ? resRank.slice(0, 2).map(r => r.label).join('・') : '無資源';
                   const gearHint = loc.gearBias === 'high' ? '・零件高產' : '';
-                  poolLineHtml = `<div class="text-[10px] font-mono-tech text-emerald-300/90 mt-0.5 pl-4">剩餘 ${pct}%（${curTotal}/${initTotal}）｜主產：${mainRes}${gearHint}</div>`;
+                  poolLineHtml = `<div class="text-[10px] font-mono-tech ${status.cls} mt-0.5 pl-4">${status.text}｜主產：${mainRes}${gearHint}</div>`;
+                }
+                if (Array.isArray(loc.specialDrops) && loc.specialDrops.length > 0) {
+                  const dropsMap = (curPool && curPool.drops) ? curPool.drops : {};
+                  const dropNames = loc.specialDrops
+                    .filter(d => {
+                      const stock = dropsMap[d.itemId] !== undefined ? dropsMap[d.itemId] : d.stock;
+                      return stock > 0;
+                    })
+                    .map(d => (EQUIPMENT_CATALOG[d.itemId] && EQUIPMENT_CATALOG[d.itemId].name) || d.name);
+                  if (dropNames.length > 0) {
+                    specialDropHtml = `<div class="text-[10px] text-amber-300/90 mt-0.5 pl-4">可能找到：${dropNames.join('、')}</div>`;
+                  }
                 }
                 return `
                 <label class="cursor-pointer block p-2.5 rounded-lg bg-[#12161d] border border-gray-700 hover:border-red-500">
@@ -49,10 +76,11 @@
                       <input type="radio" name="planLoc" value="${loc.id}" ${idx === 0 ? 'checked' : ''} class="accent-red-600" />
                       <span class="font-bold text-xs text-white">${loc.name}</span>
                     </div>
-                    <span class="text-[10px] font-mono-tech text-amber-400">${loc.dist}m / 危:${loc.danger}</span>
+                    <span class="text-[10px] font-mono-tech text-amber-400">${loc.dist}m / 危險：${getDangerLabel(loc.danger)}</span>
                   </div>
                   <div class="text-[11px] text-gray-400 mt-1 pl-4">${loc.lootFocus}</div>
                   ${poolLineHtml}
+                  ${specialDropHtml}
                 </label>
               `;
               }).join('')}
@@ -61,14 +89,17 @@
 
           <!-- 2. 出動交通工具（載重與油耗） -->
           <div class="bg-[#0e131a] border border-sky-900/60 rounded-lg p-3">
-            <label class="block text-xs font-bold text-sky-400 mb-1">2. 出動載具（目前汽油：${GameState.enclave.fuel} 桶｜徒步基礎負重：${baseSquadCarry} 格）</label>
+            <label class="block text-xs font-bold text-sky-400 mb-1">2. 出動載具（目前汽油：${GameState.enclave.fuel} 桶｜徒步基礎負重：${baseSquadCarry.toFixed(1)} kg）</label>
             <select id="planVehicle" class="w-full p-2 rounded bg-[#141922] border border-gray-700 text-xs text-white">
-              <option value="">徒步前進（不耗油｜負重上限 ${baseSquadCarry} 格）</option>
-              ${readyVehicles.map(v => `
+              <option value="">徒步前進（不耗油｜負重上限 ${baseSquadCarry.toFixed(1)} kg）</option>
+              ${readyVehicles.map(v => {
+                const vCarry = (VEHICLE_SPECS[v.type] && VEHICLE_SPECS[v.type].carry) || v.carry || 0;
+                return `
                 <option value="${v.id}" ${GameState.enclave.fuel < v.fuelCost ? 'disabled' : ''}>
-                  ${v.name}（載重 +${v.carry} ➔ 總負重 ${baseSquadCarry + v.carry} 格｜耗油 ${v.fuelCost} 桶）${GameState.enclave.fuel < v.fuelCost ? '[汽油不足]' : ''}
+                  ${v.name}（載重 +${vCarry} kg ➔ 總負重 ${(baseSquadCarry + vCarry).toFixed(1)} kg｜耗油 ${v.fuelCost} 桶）${GameState.enclave.fuel < v.fuelCost ? '[汽油不足]' : ''}
                 </option>
-              `).join('')}
+              `;
+              }).join('')}
             </select>
           </div>
 
@@ -104,10 +135,21 @@
               <label class="block text-xs font-bold text-gray-300 mb-1">6. 室內搜刮貪婪度 (Auto Push Luck)</label>
               <select id="planGreed" class="w-full p-2 rounded-lg bg-[#10141a] border border-gray-700 text-xs text-white">
                 <option value="smart">按需拼命（裝滿 65% 負重即撤退）</option>
-                <option value="safe">見好就收（只搜第一區就撤退）</option>
-                <option value="greedy">亡命深搜（搜滿負重才回頭）</option>
+                <option value="safe">見好就收（只搜第一輪就撤退）</option>
+                <option value="greedy">亡命深搜（搜滿負重或搬空才回頭）</option>
               </select>
             </div>
+          </div>
+
+          <!-- 5. 搜刮策略配比 -->
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">7. 搜刮物資策略配比</label>
+            <select id="planLootStrategy" class="w-full p-2 rounded-lg bg-[#10141a] border border-gray-700 text-xs text-white">
+              <option value="balanced" selected>均衡（依地點池現量比例）</option>
+              <option value="food_first">糧優先（食物 60% / 飲水 25% / 藥品 10% / 汽油 5%）</option>
+              <option value="water_first">水優先（飲水 60% / 食物 25% / 藥品 10% / 汽油 5%）</option>
+              <option value="meds_first">藥優先（藥品 50% / 食物 25% / 飲水 20% / 汽油 5%）</option>
+            </select>
           </div>
 
           <!-- 轉移據點勾選 -->
@@ -135,6 +177,7 @@
         const pointPersonId = document.getElementById('planPointPerson').value;
         const assistMode = document.getElementById('planAssist').value;
         const greedMode = document.getElementById('planGreed').value;
+        const lootStrategy = document.getElementById('planLootStrategy').value || 'balanced';
         const isRelocation = document.getElementById('planRelocateCheck').checked && loc.canRelocate;
 
         closeModal();
@@ -149,6 +192,7 @@
             pointPersonId,
             assistMode,
             greedMode,
+            lootStrategy,
             squadIds: [...GameState.selectedExpeditionIds],
             isRelocation
           });

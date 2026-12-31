@@ -54,7 +54,7 @@
 
       const nowIso = new Date().toISOString();
       return {
-        version: typeof TPZ_VERSION !== 'undefined' ? TPZ_VERSION : '0.1.3',
+        version: typeof TPZ_VERSION !== 'undefined' ? TPZ_VERSION : '0.1.7',
         savedAt: nowIso,
         savedAtText: formatSaveTimestamp(nowIso),
         exhaustedAdvantages,
@@ -190,8 +190,14 @@
       };
 
       GameState.inventoryGear = Array.isArray(s.inventoryGear) ? [...s.inventoryGear] : [];
-      GameState.vehicles = Array.isArray(s.vehicles) ? s.vehicles.map(v => ({ ...v })) : [];
-      GameState.wreckedVehicles = Array.isArray(s.wreckedVehicles) ? s.wreckedVehicles.map(v => ({ ...v })) : [];
+      GameState.vehicles = Array.isArray(s.vehicles) ? s.vehicles.map(v => {
+        const spec = v && v.type && typeof VEHICLE_SPECS === 'object' && VEHICLE_SPECS[v.type] ? VEHICLE_SPECS[v.type] : null;
+        return spec ? { ...v, carry: spec.carry, desc: spec.desc } : { ...v };
+      }) : [];
+      GameState.wreckedVehicles = Array.isArray(s.wreckedVehicles) ? s.wreckedVehicles.map(v => {
+        const spec = v && v.type && typeof VEHICLE_SPECS === 'object' && VEHICLE_SPECS[v.type] ? VEHICLE_SPECS[v.type] : null;
+        return spec ? { ...v, carry: spec.carry, desc: spec.desc } : { ...v };
+      }) : [];
       GameState.traumaTutorialShown = Boolean(s.traumaTutorialShown);
       GameState.stayAssignments = s.stayAssignments && typeof s.stayAssignments === 'object' ? { ...s.stayAssignments } : {};
       GameState.nightAssignments = s.nightAssignments && typeof s.nightAssignments === 'object' ? { ...s.nightAssignments } : {};
@@ -334,6 +340,11 @@
 
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
+      {
+        version: 'v0.1.7',
+        title: '搜刮新制',
+        items: ['搜刮新制：抽牌綁求生、策略配比、公斤負重、特色掉落、深搜翻咬傷牌']
+      },
       {
         version: 'v0.1.6',
         title: '地點與資源池',

@@ -8,7 +8,7 @@
       const squad = GameState.survivors.filter(s => plan.squadIds.includes(s.id) && !s.broken);
       if (squad.length === 0) return;
 
-      const vehicle = GameState.vehicles.find(v => v.id === plan.vehicleId && !v.broken) || null;
+      let vehicle = GameState.vehicles.find(v => v.id === plan.vehicleId && !v.broken) || null;
       if (vehicle) {
         const hasMechanicRevealed = squad.some(s => s.pastId === 'mechanic' && s.pastRevealed);
         const actualFuelCost = hasMechanicRevealed ? Math.max(1, Math.ceil(vehicle.fuelCost / 2)) : vehicle.fuelCost;
@@ -16,14 +16,14 @@
           GameState.enclave.fuel -= actualFuelCost;
         } else {
           appendExpLog(`⚠️ 汽油不足，改為徒步出發！`, 'text-amber-400');
+          vehicle = null;
         }
       }
 
-      // 計算全隊總負重上限：每人基礎 4 + 登山包 3 + 載具載重
-      const maxCarry = squad.reduce((sum, s) => {
-        const bagBonus = (s.equip && s.equip.utility === 'backpack') ? (EQUIPMENT_CATALOG.backpack.carryBonus || 3) : 0;
-        return sum + 4 + bagBonus;
-      }, 0) + (vehicle ? vehicle.carry : 0);
+      if (!plan.lootStrategy) plan.lootStrategy = 'balanced';
+
+      // 計算全隊總負重上限 (kg)：每人 8kg + 求生>=3者 +2kg + 登山包 +6kg + 載具載重
+      const maxCarry = getSquadCarryKg(squad, vehicle);
 
       // 執行出發前的 Make a Plan 檢定 (規則書 p.16)
       const planner = squad.find(s => s.id === plan.pointPersonId) || squad[0];
@@ -61,6 +61,7 @@
         nextEventDist: 420,
         roomIndex: 0,
         roomProgress: 0,
+        pendingDeepBite: false,
         loot: { food: 0, water: 0, meds: 0, defense: 0, fuel: 0, gearPoints: 0 },
         scrollX: 0,
         walkCycle: 0,
@@ -94,49 +95,90 @@
       startPixelLoop();
     }
 
-    function getCurrentCarryUsed(loot) {
-      return (loot.food || 0) + (loot.water || 0) + (loot.meds || 0) + (loot.defense || 0) + (loot.fuel || 0) + (loot.gearPoints || 0);
+    function getScavengeLeader(squad) {
+      const active = (squad || []).filter(s => !s.broken);
+      const list = active.length > 0 ? active : (squad || []);
+      if (list.length === 0) return null;
+      return list.reduce((best, cur) =>
+        getEffectiveStat(cur, 'survival') > getEffectiveStat(best, 'survival') ? cur : best
+      , list[0]);
     }
 
-    // 轉換搜刮點數為實際物資（1 Gear = 4~5 份物資，並大幅提高零件 Gear 產出以支援裝備打造與修車）
-    function convertGearToLoot(locId, gear, exp) {
-      let unitsToAdd = gear * (4 + (Math.random() < 0.5 ? 1 : 0)); // 1 Gear = 4~5 份！
-      let addedCount = 0;
+    function getScavengeDrawCount(squad, leader) {
+      if (!leader) return 1;
+      const leaderSurvival = getEffectiveStat(leader, 'survival');
+      const hasFlashlight = (squad || []).some(s => !s.broken && s.equip && s.equip.utility === 'flashlight');
+      return Math.min(6, leaderSurvival + Math.max(0, (squad || []).length - 1) + (hasFlashlight ? 1 : 0));
+    }
 
-      // 每次有效搜刮保底直接入帳 1~2 點零件 (Gear)，避免卡死打造與修車
-      const baseGearGain = Math.max(1, Math.floor(gear / 2));
-      for (let g = 0; g < baseGearGain; g++) {
-        if (getCurrentCarryUsed(exp.loot) < exp.maxCarry) {
-          exp.loot.gearPoints += 1;
-          addedCount++;
+    function isLocationPoolEmpty(pool) {
+      if (!pool) return true;
+      return (pool.food || 0) <= 0 && (pool.water || 0) <= 0 && (pool.meds || 0) <= 0 && (pool.fuel || 0) <= 0;
+    }
+
+    function canCarryMoreFromLocation(loc, pool, remainingKg) {
+      if (remainingKg < 0.1) return false;
+      if (loc && loc.id === 'hardware' && remainingKg >= RESOURCE_WEIGHTS.defense) return true;
+      if (!pool) return false;
+      return ['food', 'water', 'meds', 'fuel'].some(k => (pool[k] || 0) > 0 && remainingKg >= RESOURCE_WEIGHTS[k] - 1e-9);
+    }
+
+    function allocateScavengeLoot(loc, exp, coeff) {
+      const pool = GameState.locationPools && GameState.locationPools[loc.id];
+      const usedKg = getCurrentCarryKg(exp.loot);
+      let remainingKg = Math.max(0, Math.round((exp.maxCarry - usedKg) * 10) / 10);
+      const roundWeightCap = Math.round((exp.maxCarry * coeff) * 1000) / 1000;
+      let roundBudget = Math.min(remainingKg, roundWeightCap);
+
+      const gained = { food: 0, water: 0, meds: 0, fuel: 0, defense: 0 };
+
+      // five-金行/建材類地點池外另計：hardware 每輪額外 defense +1（成功係數>0 時），佔 2kg 負重
+      if (loc.id === 'hardware' && coeff > 0) {
+        if (remainingKg >= RESOURCE_WEIGHTS.defense) {
+          gained.defense = 1;
+          exp.loot.defense += 1;
+          remainingKg = Math.round((remainingKg - RESOURCE_WEIGHTS.defense) * 10) / 10;
+          roundBudget = Math.max(0, Math.min(remainingKg, roundWeightCap - RESOURCE_WEIGHTS.defense));
         }
       }
 
-      for (let i = baseGearGain; i < unitsToAdd; i++) {
-        if (getCurrentCarryUsed(exp.loot) >= exp.maxCarry) {
-          break;
-        }
-        addedCount++;
-        if (locId === 'pharmacy' || locId === 'hospital') {
-          if (i % 3 === 0) exp.loot.meds += 1;
-          else if (i % 3 === 1) exp.loot.food += 1;
-          else exp.loot.water += 1;
-        } else if (locId === 'hardware') {
-          if (i % 3 === 0) exp.loot.gearPoints += 1;
-          else if (i % 3 === 1) exp.loot.defense += 1;
-          else exp.loot.fuel += 1;
-        } else {
-          // 超商與一般建築均衡產出食物、飲水與零件
-          const r = Math.random();
-          if (r < 0.38) exp.loot.food += 1;
-          else if (r < 0.72) exp.loot.water += 1;
-          else if (r < 0.90) exp.loot.gearPoints += 1;
-          else exp.loot.fuel += 1;
+      if (pool && roundBudget > 0 && coeff > 0) {
+        const resKeys = ['food', 'water', 'meds', 'fuel'];
+        const activeKeys = resKeys.filter(k => (pool[k] || 0) > 0);
+        if (activeKeys.length > 0) {
+          const strategy = (exp.plan && exp.plan.lootStrategy) || 'balanced';
+          const ratios = {};
+          if (strategy === 'balanced' || !LOOT_STRATEGIES[strategy]) {
+            const totalAvail = activeKeys.reduce((s, k) => s + (pool[k] || 0), 0);
+            activeKeys.forEach(k => {
+              ratios[k] = totalAvail > 0 ? ((pool[k] || 0) / totalAvail) : 0;
+            });
+          } else {
+            const baseRatios = LOOT_STRATEGIES[strategy];
+            const activeWeightSum = activeKeys.reduce((s, k) => s + (baseRatios[k] || 0), 0);
+            activeKeys.forEach(k => {
+              ratios[k] = activeWeightSum > 0 ? ((baseRatios[k] || 0) / activeWeightSum) : (1 / activeKeys.length);
+            });
+          }
+
+          activeKeys.forEach(k => {
+            const unitW = RESOURCE_WEIGHTS[k];
+            const allocKg = roundBudget * (ratios[k] || 0);
+            const desired = Math.floor((allocKg / unitW) + 1e-9);
+            const maxByRemaining = Math.floor((remainingKg / unitW) + 1e-9);
+            const qty = Math.max(0, Math.min(pool[k] || 0, desired, maxByRemaining));
+            if (qty > 0) {
+              pool[k] -= qty;
+              exp.loot[k] += qty;
+              gained[k] += qty;
+              remainingKg = Math.max(0, Math.round((remainingKg - qty * unitW) * 10) / 10);
+            }
+          });
         }
       }
 
-      const fullWarn = getCurrentCarryUsed(exp.loot) >= exp.maxCarry ? '（⚠️ 背包與載具負重已滿！）' : '';
-      return { addedCount, fullWarn };
+      const addedUnits = gained.food + gained.water + gained.meds + gained.fuel + gained.defense;
+      return { gained, addedUnits };
     }
 
     function appendExpLog(text, colorClass = 'text-gray-300') {
@@ -198,8 +240,9 @@
         pct = Math.min(100, Math.round((exp.currentDist / Math.max(1, exp.totalDist)) * 100));
       } else if (exp.stage === 'indoor') {
         document.getElementById('expPhaseTag').textContent = '室內手電筒探索';
-        const rooms = exp.plan.location.rooms;
-        document.getElementById('expStageLabel').textContent = `搜索中：${rooms[Math.min(exp.roomIndex, rooms.length - 1)]}`;
+        const rooms = exp.plan.location.rooms || [];
+        const roomLabel = exp.roomIndex < rooms.length ? rooms[exp.roomIndex] : '深處';
+        document.getElementById('expStageLabel').textContent = `搜索中：${roomLabel}`;
         pct = Math.min(100, Math.round(((exp.roomIndex + exp.roomProgress) / Math.max(1, rooms.length)) * 100));
       } else {
         document.getElementById('expPhaseTag').textContent = '撤離回程中';
@@ -211,11 +254,11 @@
       document.getElementById('expProgressBar').style.width = `${pct}%`;
       document.getElementById('expSubInfo').textContent = `方針：${stanceNames[exp.plan.stance]} ｜ 貪婪度：${exp.plan.greedMode === 'safe' ? '見好就收' : exp.plan.greedMode === 'smart' ? '按需拼命' : '亡命深搜'}`;
 
-      // 戰利品與負重摘要
+      // 戰利品與負重摘要 (kg)
       const l = exp.loot;
-      const usedCarry = getCurrentCarryUsed(l);
+      const usedCarry = getCurrentCarryKg(l);
       const vehLabel = exp.vehicle && !exp.vehicle.broken ? `${exp.vehicle.name} ` : '徒步 ';
-      document.getElementById('expCarrySummary').textContent = `${vehLabel}${usedCarry} / ${exp.maxCarry} 格`;
+      document.getElementById('expCarrySummary').textContent = `${vehLabel}${usedCarry.toFixed(1)} / ${exp.maxCarry.toFixed(1)} kg`;
 
       const parts = [];
       if (l.food) parts.push(`食+${l.food}`);
@@ -302,6 +345,20 @@
         }
       } else if (exp.stage === 'indoor') {
         exp.roomProgress += dt * 0.65;
+        if (exp.pendingDeepBite && exp.roomProgress >= 0.45) {
+          exp.pendingDeepBite = false;
+          const point = getPointPerson(exp);
+          appendExpLog(`🎲 觸發【深搜】！向建築深處推進，抽取咬傷牌庫……`, 'text-amber-300 font-bold');
+          const bCard = drawFromBiteDeck();
+          showFlippedCards([bCard.type]);
+          handleBiteCardEffect(bCard, point);
+          const usedKgAfterBite = getCurrentCarryKg(exp.loot);
+          if ((bCard.type === 'bite' && exp.plan.greedMode !== 'greedy') || usedKgAfterBite >= exp.maxCarry - 0.05) {
+            startReturnTrip();
+            updateExpeditionHUD();
+            return;
+          }
+        }
         if (exp.roomProgress >= 1) {
           exp.roomProgress = 0;
           resolveIndoorRoom();
@@ -316,6 +373,7 @@
       exp.stage = 'indoor';
       exp.roomIndex = 0;
       exp.roomProgress = 0;
+      exp.pendingDeepBite = false;
       appendExpLog(`🚪 小隊抵達【${exp.plan.location.name}】入口，打開手電筒潛入內部搜索……`, 'text-amber-300 font-bold');
       updateExpeditionHUD();
     }
@@ -341,16 +399,12 @@
 
       // 2) 20% 機率路邊廢棄車輛/工具箱無戰鬥拾荒（穩定補充零件 Gear 與汽油）
       if (roll < 0.44) {
-        if (getCurrentCarryUsed(exp.loot) < exp.maxCarry) {
-          exp.loot.gearPoints += 1;
-          if (Math.random() < 0.45 && getCurrentCarryUsed(exp.loot) < exp.maxCarry) {
-            exp.loot.fuel += 1;
-            appendExpLog(`🧰 沿途檢查一輛路邊拋錨貨車，順利拆下可用零件 +1 Gear 並抽出汽油 +1 桶！`, 'text-purple-300');
-          } else {
-            appendExpLog(`🧰 沿途在騎樓工具箱翻出可用零件 +1 Gear，周邊暫無喪屍蹤跡。`, 'text-purple-300');
-          }
+        exp.loot.gearPoints += 1;
+        if (Math.random() < 0.45 && getCurrentCarryKg(exp.loot) + RESOURCE_WEIGHTS.fuel <= exp.maxCarry) {
+          exp.loot.fuel += 1;
+          appendExpLog(`🧰 沿途檢查一輛路邊拋錨貨車，順利拆下可用零件 +1 Gear 並抽出汽油 +1 桶！`, 'text-purple-300');
         } else {
-          appendExpLog(`👣 街道一片死寂，小隊保持警戒快速通過。`, 'text-gray-400');
+          appendExpLog(`🧰 沿途在騎樓工具箱翻出可用零件 +1 Gear，周邊暫無喪屍蹤跡。`, 'text-purple-300');
         }
         return;
       }
@@ -362,8 +416,8 @@
         showFlippedCards(res.drawn);
         if (res.result === 'triumph') {
           appendExpLog(`🚧 遇到翻覆公車路障，${point.name}【求生：大成功】俐落翻越並順手在車廂找到 1 瓶水與 1 個零件！`, 'text-emerald-400');
-          if (getCurrentCarryUsed(exp.loot) < exp.maxCarry) exp.loot.water += 1;
-          if (getCurrentCarryUsed(exp.loot) < exp.maxCarry) exp.loot.gearPoints += 1;
+          if (getCurrentCarryKg(exp.loot) + RESOURCE_WEIGHTS.water <= exp.maxCarry) exp.loot.water += 1;
+          exp.loot.gearPoints += 1;
         } else {
           // Edge 或 Miss -> 觸發「醜陋的抉擇」智慧暫停！
           triggerUglyChoiceModal(point, res.result);
@@ -457,11 +511,11 @@
           if (hasMachete && point.stress > 0) {
             point.stress = Math.max(0, point.stress - 1);
           }
-          if ((hasMachete || Math.random() < 0.6) && getCurrentCarryUsed(exp.loot) < exp.maxCarry) {
+          if (hasMachete || Math.random() < 0.6) {
             if (Math.random() < 0.5) {
               exp.loot.gearPoints += 1;
               appendExpLog(`🎒 清理現場時從喪屍身上的戰術腰包搜出零件 +1 Gear。`, 'text-purple-300');
-            } else {
+            } else if (getCurrentCarryKg(exp.loot) + RESOURCE_WEIGHTS.food <= exp.maxCarry) {
               exp.loot.food += 1;
               appendExpLog(`🎒 清理現場時從喪屍背包搜出 1 份罐頭。`, 'text-amber-300');
             }
@@ -505,8 +559,8 @@
         // 若正在駕駛載具，有機會發生爆胎/拋錨！
         if (exp && exp.vehicle && !exp.vehicle.broken && Math.random() < 0.5) {
           exp.vehicle.broken = true;
-          exp.maxCarry = Math.max(4, exp.maxCarry - exp.vehicle.carry);
-          appendExpLog(`💥 咬傷牌庫：【載具拋錨】${exp.vehicle.name} 撞上路障爆胎受損！小隊被迫棄車徒步（負重上限下降）！`, 'text-red-400 font-bold');
+          exp.maxCarry = getSquadCarryKg(exp.squad, exp.vehicle);
+          appendExpLog(`💥 咬傷牌庫：【載具拋錨】${exp.vehicle.name} 撞上路障爆胎受損！小隊被迫棄車徒步（負重上限降至 ${exp.maxCarry.toFixed(1)} kg）！`, 'text-red-400 font-bold');
           return;
         }
         appendExpLog(`🔧 咬傷牌庫：【東西壞了】混亂中遺失 1 份物資或裝備受損！`, 'text-orange-400');
@@ -748,7 +802,8 @@
           });
           GameState.survivors.push(newPc);
           exp.squad.push(newPc);
-          exp.maxCarry += 4;
+          const addedCarryKg = getMemberCarryKg(newPc);
+          exp.maxCarry = getSquadCarryKg(exp.squad, exp.vehicle);
           GameState.statsSummary.rescued += 1;
           recordMilestone(point, 'rescuedCount', 1);
           recordMilestone(point, 'maxPop', GameState.survivors.length, true);
@@ -763,13 +818,13 @@
           if (roll.result === 'triumph') {
             appendExpLog(`💖 【救援大成功】成功救出 ${npc.name}（${npc.job}）加入小隊！`, 'text-emerald-400 font-bold');
             outcomeTitle = '★ 大成功！順利救出新夥伴';
-            outcomeLines.push(`🎉 【${npc.name}（${npc.job}）】已正式加入隊伍並隨行（小隊負重上限 +4）！`);
+            outcomeLines.push(`🎉 【${npc.name}（${npc.job}）】已正式加入隊伍並隨行（小隊負重上限 +${addedCarryKg} kg）！`);
           } else {
             appendExpLog(`⚠️ 【救援險勝】救出了 ${npc.name}，但撤退時遭喪屍撲擊（抽取咬傷牌庫）！`, 'text-amber-300 font-bold');
             const bCard = drawFromBiteDeck();
             handleBiteCardEffect(bCard, point);
             outcomeTitle = '▲ 險勝救出！但撤離時遭到撲擊';
-            outcomeLines.push(`🎉 【${npc.name}（${npc.job}）】已加入隊伍（小隊負重上限 +4）。`);
+            outcomeLines.push(`🎉 【${npc.name}（${npc.job}）】已加入隊伍（小隊負重上限 +${addedCarryKg} kg）。`);
             outcomeLines.push(`⚠️ 撤離時抽取咬傷牌庫 ➔ 【${bCard.label}】：${bCard.desc}`);
           }
         } else {
@@ -948,12 +1003,12 @@
       }
     }
 
-    // 室內逐房搜刮結算 (Foraging & Auto Push Your Luck)
+    // 室內搜刮結算（包 B 新制：領隊求生綁定抽牌、成功係數、策略配比、公斤負重、特色掉落、深搜翻 Bite）
     function resolveIndoorRoom() {
       const exp = GameState.expedition;
       const loc = exp.plan.location;
-      const rooms = loc.rooms;
-      const roomName = rooms[exp.roomIndex];
+      const rooms = loc.rooms || [];
+      const roomName = exp.roomIndex < rooms.length ? rooms[exp.roomIndex] : '深處';
       const point = getPointPerson(exp);
 
       // 若是序章最後一房：執行 Barricade a Place 建立據點
@@ -971,82 +1026,129 @@
         return;
       }
 
+      // 若是序章中間樓層，推進至頂樓
+      if (loc.type === 'prologue') {
+        appendExpLog(`🔦 小隊快速穿越【${roomName}】，朝頂樓安全屋推進……`, 'text-amber-300');
+        exp.roomIndex += 1;
+        return;
+      }
+
       // 若是救援地點且到達最後一房 -> 智慧暫停執行救援！
       if (loc.type === 'rescue' && exp.roomIndex === rooms.length - 1) {
         triggerLovedOneRescueModal(loc);
         return;
       }
 
-      // 【v2 搜刮改版】外勤隊全員獨立抽 3 張 Foraging 牌（裝備手電筒額外 +1 張），1 Gear = 4~5 份物資！
-      let totalGear = 0;
-      let combinedDrawn = [];
-      exp.squad.forEach(member => {
-        const extraCard = (member.equip && member.equip.utility === 'flashlight') ? 1 : 0;
-        const roll = drawSurvivorMove(3 + extraCard, member, false);
-        combinedDrawn.push(...roll.drawn.slice(0, 2));
-        roll.drawn.forEach(c => {
-          if (c === 'triumph') {
-            totalGear += 2;
-            if (member.equip && member.equip.utility === 'backpack' && getCurrentCarryUsed(exp.loot) < exp.maxCarry) {
-              exp.loot.food += 1;
-            }
-            triggerPresentStressRelief(member, 'forage_triumph', '搜刮大成功發現珍貴物資');
-          } else if (c === 'edge' || c === 'opportunity') {
-            totalGear += 1;
-          }
-        });
+      // 若是救援地點前面樓層，推進搜尋目標
+      if (loc.type === 'rescue') {
+        appendExpLog(`🔦 小隊在【${roomName}】搜索呼救聲來源，繼續向深處推進（前往 ${rooms[exp.roomIndex + 1] || '深處'}）！`, 'text-amber-300 font-bold');
+        exp.roomIndex += 1;
+        return;
+      }
+
+      // 1. 決定領隊與抽牌張數
+      const leader = getScavengeLeader(exp.squad);
+      const drawCount = getScavengeDrawCount(exp.squad, leader);
+      const roll = drawSurvivorMove(drawCount, leader, true);
+      showFlippedCards(roll.drawn);
+
+      // 2. 計算 gear 點與成功係數（係數不含 gearBias 修正）
+      let rawGear = 0;
+      roll.drawn.forEach(c => {
+        if (c === 'triumph') rawGear += 2;
+        else if (c === 'edge' || c === 'opportunity') rawGear += 1;
       });
+      const coeff = drawCount > 0 ? Math.min(1.25, rawGear / drawCount) : 0;
+      const biasBonus = loc.gearBias === 'high' ? 1 : 0;
+      const roundGear = rawGear + biasBonus;
+      exp.loot.gearPoints += roundGear;
 
-      showFlippedCards(combinedDrawn.slice(0, 5));
+      // 3. 依策略配比與公斤負重上限從地點池扣池入 loot
+      const pool = GameState.locationPools && GameState.locationPools[loc.id];
+      const { gained, addedUnits } = allocateScavengeLoot(loc, exp, coeff);
 
-      if (totalGear > 0) {
-        const { addedCount, fullWarn } = convertGearToLoot(loc.id, totalGear, exp);
-        exp.squad.forEach(m => recordMilestone(m, 'totalLootCollected', Math.ceil(addedCount / exp.squad.length)));
-        spawnCanvasPopup(`+${addedCount} 物資!`, '#fbbf24');
-        appendExpLog(`🔦 全隊分頭搜索【${roomName}】：獲得 ${totalGear} 點 Gear，成功裝入 ${addedCount} 份物資！${fullWarn}`, 'text-emerald-400 font-bold');
+      // 4. Triumph 特色掉落（每輪至多一件，進據點倉庫）
+      let droppedItemName = null;
+      const hasTriumph = roll.result === 'triumph' || roll.drawn.includes('triumph');
+      if (hasTriumph) {
+        triggerPresentStressRelief(leader, 'forage_triumph', '搜刮大成功發現珍貴物資');
+        if (Array.isArray(loc.specialDrops) && loc.specialDrops.length > 0 && pool) {
+          if (!pool.drops) pool.drops = {};
+          const targetDrop = loc.specialDrops.find(d => (pool.drops[d.itemId] || 0) > 0);
+          if (targetDrop) {
+            pool.drops[targetDrop.itemId] -= 1;
+            GameState.inventoryGear.push(targetDrop.itemId);
+            droppedItemName = (EQUIPMENT_CATALOG[targetDrop.itemId] && EQUIPMENT_CATALOG[targetDrop.itemId].name) || targetDrop.name || targetDrop.itemId;
+          }
+        }
+      }
+
+      // 5. 戰利品紀錄與日誌
+      if (addedUnits > 0) {
+        exp.squad.forEach(m => recordMilestone(m, 'totalLootCollected', Math.ceil(addedUnits / exp.squad.length)));
+      }
+
+      const gainTags = [];
+      if (gained.food) gainTags.push(`食+${gained.food}`);
+      if (gained.water) gainTags.push(`水+${gained.water}`);
+      if (gained.meds) gainTags.push(`藥+${gained.meds}`);
+      if (gained.fuel) gainTags.push(`油+${gained.fuel}`);
+      if (gained.defense) gainTags.push(`防+${gained.defense}`);
+      if (roundGear) gainTags.push(`零+${roundGear}`);
+
+      if (gainTags.length > 0) {
+        spawnCanvasPopup(addedUnits > 0 ? `+${addedUnits} 物資!` : `+${roundGear} 零件!`, '#fbbf24');
+        appendExpLog(
+          `🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 ${coeff.toFixed(2)}）：${gainTags.join(' ')}`,
+          'text-emerald-400 font-bold'
+        );
       } else {
         spawnCanvasPopup(`空無一物`, '#9ca3af');
-        appendExpLog(`🔦 搜索【${roomName}】：櫃子早已被翻空，一無所獲。`, 'text-gray-400');
+        appendExpLog(`🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 0.00）：一無所獲。`, 'text-gray-400');
+      }
+
+      if (droppedItemName) {
+        spawnCanvasPopup(`找到：${droppedItemName}!`, '#f59e0b');
+        appendExpLog(`🎁 【特色掉落】找到：${droppedItemName}（已送入據點倉庫）！`, 'text-amber-300 font-black');
       }
 
       exp.roomIndex += 1;
 
-      // 判斷是否繼續往深處搜索 (【Backlog v3 修復 0】救援任務與遷徙任務強制推進至最後一層，不提前撤退！)
-      const isMandatoryDeep = loc.type === 'rescue' || (loc.canRelocate && exp.plan.isRelocation);
-
-      if (exp.roomIndex < rooms.length) {
-        const usedCarry = getCurrentCarryUsed(exp.loot);
-        const isFull = usedCarry >= exp.maxCarry;
-
-        if (isMandatoryDeep) {
-          appendExpLog(`🎯 任務目標尚未達成，小隊無視負重繼續向建築深處推進（前往 ${rooms[exp.roomIndex]}）！`, 'text-amber-300 font-bold');
-        } else if (isFull) {
-          appendExpLog(`🎒 背包與載具負重已達上限（${usedCarry}/${exp.maxCarry}），小隊滿載而歸準備撤離！`, 'text-amber-300 font-bold');
-          startReturnTrip();
-        } else if (exp.plan.greedMode === 'safe') {
-          recordMilestone(point, 'safeRetreatCount', 1);
-          triggerPresentStressRelief(point, 'safe_retreat', '見好就收果斷撤離');
-          appendExpLog(`🛑 依計畫「見好就收」，小隊帶著戰利品準備撤離！`, 'text-sky-300');
-          startReturnTrip();
-        } else if (exp.plan.greedMode === 'smart' && usedCarry >= Math.ceil(exp.maxCarry * 0.65)) {
-          appendExpLog(`✅ 已取得充足物資，依「按需拼命」原則提前撤離！`, 'text-emerald-300');
-          startReturnTrip();
-        } else {
-          // 觸發 Push Your Luck：抽一張 Bite Deck 換取下一間房間的搜刮！
-          appendExpLog(`🎲 觸發【Push Your Luck 繼續深搜】！向建築深處推進，抽取咬傷牌庫……`, 'text-amber-300 font-bold');
-          const bCard = drawFromBiteDeck();
-          handleBiteCardEffect(bCard, point);
-          if (bCard.type === 'bite' && exp.plan.greedMode !== 'greedy') {
-            startReturnTrip();
-          }
-        }
-      } else {
-        // 搜完所有房間
-        if (loc.canRelocate && exp.plan.isRelocation) {
+      // 6. 遷徙任務強制完成所有樓層
+      const isRelocation = Boolean(loc.canRelocate && exp.plan.isRelocation);
+      if (isRelocation) {
+        if (exp.roomIndex >= rooms.length) {
           completeRelocation(loc);
         } else {
-          startReturnTrip();
+          appendExpLog(`🎯 遷徙任務目標尚未達成，小隊繼續向建築深處推進（前往 ${rooms[exp.roomIndex]}）！`, 'text-amber-300 font-bold');
         }
+        return;
+      }
+
+      // 7. 判斷是否深搜（池未空、負重未滿、依貪婪度決定；第一輪後才翻 Bite）
+      const usedKg = getCurrentCarryKg(exp.loot);
+      const remainingKg = Math.max(0, Math.round((exp.maxCarry - usedKg) * 10) / 10);
+      const poolEmpty = isLocationPoolEmpty(pool);
+      const carryFull = !canCarryMoreFromLocation(loc, pool, remainingKg);
+
+      if (poolEmpty) {
+        appendExpLog(`📭 【${loc.name}】物資已被搬空，小隊收隊準備撤離！`, 'text-amber-300 font-bold');
+        startReturnTrip();
+      } else if (carryFull) {
+        appendExpLog(`🎒 背包與載具負重已滿（${usedKg.toFixed(1)}/${exp.maxCarry.toFixed(1)} kg），小隊滿載而歸準備撤離！`, 'text-amber-300 font-bold');
+        startReturnTrip();
+      } else if (exp.plan.greedMode === 'safe') {
+        recordMilestone(point, 'safeRetreatCount', 1);
+        triggerPresentStressRelief(point, 'safe_retreat', '見好就收果斷撤離');
+        appendExpLog(`🛑 依計畫「見好就收」，小隊帶著戰利品準備撤離！`, 'text-sky-300');
+        startReturnTrip();
+      } else if (exp.plan.greedMode === 'smart' && usedKg >= exp.maxCarry * 0.65) {
+        appendExpLog(`✅ 已達 65% 負重目標（${usedKg.toFixed(1)}/${exp.maxCarry.toFixed(1)} kg），依「按需拼命」原則提前撤離！`, 'text-emerald-300');
+        startReturnTrip();
+      } else {
+        const nextLabel = exp.roomIndex < rooms.length ? rooms[exp.roomIndex] : '深處';
+        exp.pendingDeepBite = true;
+        appendExpLog(`🔎 負重未滿且尚有物資，小隊決定深入【${nextLabel}】繼續搜刮（進入前將翻開咬傷牌）……`, 'text-amber-300 font-bold');
       }
     }
 
@@ -1104,7 +1206,8 @@
         });
         GameState.survivors.push(rescuedPc);
         exp.squad.push(rescuedPc);
-        exp.maxCarry += 4;
+        const addedCarryKg = getMemberCarryKg(rescuedPc);
+        exp.maxCarry = getSquadCarryKg(exp.squad, exp.vehicle);
         GameState.statsSummary.rescued += 1;
         recordMilestone(point, 'rescuedCount', 1);
         recordMilestone(point, 'maxPop', GameState.survivors.length, true);
@@ -1114,7 +1217,7 @@
 
         let outcomeTitle = '';
         let outcomeLines = [
-          `💖 【${target.name}（${target.role}）】已成功救出並加入隊伍（小隊負重上限 +4）！`
+          `💖 【${target.name}（${target.role}）】已成功救出並加入隊伍（小隊負重上限 +${addedCarryKg} kg）！`
         ];
 
         if (roll.result === 'triumph') {

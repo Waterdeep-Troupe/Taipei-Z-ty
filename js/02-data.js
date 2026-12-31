@@ -309,24 +309,42 @@
     // 裝備打造與規格資料庫
     const EQUIPMENT_CATALOG = {
       // 主武器 (weapon)
-      baton:      { id: 'baton',      slot: 'weapon',  name: '警用伸縮甩棍',   costGear: 2, desc: '【靈活防身】Fight 戰鬥抽卡 +1；且「全速突圍 (Flee)」抽卡 +1，輕便不拖慢腳步。', fightBonus: 1, fleeBonus: 1 },
-      machete:    { id: 'machete',    slot: 'weapon',  name: '精鋼開山刀',     costGear: 2, desc: '【嗜血斬殺】Fight 戰鬥抽卡 +1；正面擊潰屍群時必得戰利品且自身壓力 -1。', fightBonus: 1, lootOnKill: true },
-      shotgun:    { id: 'shotgun',    slot: 'weapon',  name: '鎮暴散彈槍',     costGear: 4, desc: '【重裝火力】Fight 戰鬥抽卡 +2；遭遇「屍海 (Horde)」時強勢壓制，免疫「更多喪屍」延誤！', fightBonus: 2, suppressHorde: true },
+      baton:        { id: 'baton',        slot: 'weapon',  name: '警用伸縮甩棍',   costGear: 2,  desc: '【靈活防身】Fight 戰鬥抽卡 +1；且「全速突圍 (Flee)」抽卡 +1，輕便不拖慢腳步。', fightBonus: 1, fleeBonus: 1 },
+      machete:      { id: 'machete',      slot: 'weapon',  name: '精鋼開山刀',     costGear: 2,  desc: '【嗜血斬殺】Fight 戰鬥抽卡 +1；正面擊潰屍群時必得戰利品且自身壓力 -1。', fightBonus: 1, lootOnKill: true },
+      shotgun:      { id: 'shotgun',      slot: 'weapon',  name: '鎮暴散彈槍',     costGear: 4,  desc: '【重裝火力】Fight 戰鬥抽卡 +2；遭遇「屍海 (Horde)」時強勢壓制，免疫「更多喪屍」延誤！', fightBonus: 2, suppressHorde: true },
+      wooden_sword: { id: 'wooden_sword', slot: 'weapon',  name: '木刀',           costGear: 99, desc: '【社團武器｜僅掉落】Fight 戰鬥抽卡 +1。', fightBonus: 1 },
+      baseball_bat: { id: 'baseball_bat', slot: 'weapon',  name: '球棒',           costGear: 99, desc: '【社團武器｜僅掉落】Fight 戰鬥抽卡 +1。', fightBonus: 1 },
       // 護具 (armor) - 核心擋咬機制（2 Gear vs 3 Gear 具備明確耐久與屬性差異！）
       leather:    { id: 'leather',    slot: 'armor',   name: '厚重防咬皮衣',   costGear: 2, maxDurability: 1, desc: '【基礎擋咬｜耐久 1 次】抽中 BITE 時碎裂抵銷 1 次致命咬傷，並觸發 10 秒腎上腺素護盾避免連環被咬。', isArmor: true },
       riot_vest:  { id: 'riot_vest',  slot: 'armor',   name: '警用防刺背心',   costGear: 3, maxDurability: 2, enclaveDefBonus: 1, desc: '【雙層防咬｜耐久 2 次】可抵擋 2 次致命 BITE（首次受損仍可繼續穿戴），且在據點時提供據點防禦 +1！', isArmor: true },
       moto_gear:  { id: 'moto_gear',  slot: 'armor',   name: '重機防摔護甲組', costGear: 3, maxDurability: 1, steelBonus: 1, breakImmune: true, desc: '【全覆護甲｜耐久 1 次】穿戴者「膽識 +1」、免疫咬傷牌庫「東西壞了」裝備損毀，並可抵銷 1 次致命 BITE！', isArmor: true },
       // 戰術配件 (utility)
-      backpack:   { id: 'backpack',   slot: 'utility', name: '大型登山背包',   costGear: 2, desc: '【擴充容量】個人負重上限 +3 格（升至 7 格），且搜刮大成功時額外多拿 1 份物資。', carryBonus: 3 },
-      flashlight: { id: 'flashlight', slot: 'utility', name: '戰術強光手電筒', costGear: 2, desc: '【強光致盲】室內搜刮 (Foraging) 抽卡 +1；且執行「潛行欺敵 (Fool)」抽卡 +1！', forageBonus: 1, stealthBonus: 1 },
+      backpack:   { id: 'backpack',   slot: 'utility', name: '大型登山背包',   costGear: 2, desc: '【擴充容量】個人負重上限 +6 kg。', carryBonus: 6 },
+      flashlight: { id: 'flashlight', slot: 'utility', name: '戰術強光手電筒', costGear: 2, desc: '【強光致盲】室內搜刮 (Foraging) 在隊抽卡 +1；且執行「潛行欺敵 (Fool)」抽卡 +1！', forageBonus: 1, stealthBonus: 1 },
       medkit:     { id: 'medkit',     slot: 'utility', name: '野戰急救包',     costGear: 2, desc: '【戰地止血】遠征結束自動清 1 壓力；遭遇「局勢惡化 (Escalation)」時自動抵銷壓力增加！', healBonus: 1 }
     };
 
-    // 載具規格資料庫
+    // 載具規格資料庫（carry 單位：kg）
     const VEHICLE_SPECS = {
-      moto:       { type: 'moto',       name: '雙載重型機車',   carry: 6,  fuelCost: 1, evadeBonus: 0.30, repairCost: 3, desc: '載重 +6 格｜耗油 1/趟｜穿梭台北巷弄，遇敵率 -30%。' },
-      police_car: { type: 'police_car', name: '警用巡邏車',     carry: 14, fuelCost: 2, evadeBonus: 0.50, repairCost: 4, desc: '載重 +14 格｜耗油 2/趟｜車身提供掩護，遇敵率 -50%。' },
-      van:        { type: 'van',        name: '得利卡廂型貨車', carry: 24, fuelCost: 3, evadeBonus: -0.10, repairCost: 4, desc: '載重 +24 格｜耗油 3/趟｜大搜刮與搬家神器，引擎聲較易引怪。' }
+      moto:       { type: 'moto',       name: '雙載重型機車',   carry: 20,  fuelCost: 1, evadeBonus: 0.30, repairCost: 3, desc: '載重 +20 kg｜耗油 1/趟｜穿梭台北巷弄，遇敵率 -30%。' },
+      police_car: { type: 'police_car', name: '警用巡邏車',     carry: 60,  fuelCost: 2, evadeBonus: 0.50, repairCost: 4, desc: '載重 +60 kg｜耗油 2/趟｜車身提供掩護，遇敵率 -50%。' },
+      van:        { type: 'van',        name: '得利卡廂型貨車', carry: 150, fuelCost: 3, evadeBonus: -0.10, repairCost: 4, desc: '載重 +150 kg｜耗油 3/趟｜大搜刮與搬家神器，引擎聲較易引怪。' }
+    };
+
+    // 資源單位重量 (kg/份) 與搜刮策略配比
+    const RESOURCE_WEIGHTS = {
+      food: 0.3,
+      water: 0.6,
+      meds: 0.1,
+      fuel: 4,
+      defense: 2
+    };
+
+    const LOOT_STRATEGIES = {
+      balanced:    null,
+      food_first:  { food: 0.60, water: 0.25, meds: 0.10, fuel: 0.05 },
+      water_first: { water: 0.60, food: 0.25, meds: 0.10, fuel: 0.05 },
+      meds_first:  { meds: 0.50, food: 0.25, water: 0.20, fuel: 0.05 }
     };
 
     // 16 張 Population 人口卡 (全台北在地化中文名 + 原版技能與裝備)

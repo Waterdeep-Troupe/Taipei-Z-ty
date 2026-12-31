@@ -76,7 +76,7 @@
         const wItem = s.equip && s.equip.weapon ? EQUIPMENT_CATALOG[s.equip.weapon] : null;
         const aItem = s.equip && s.equip.armor ? EQUIPMENT_CATALOG[s.equip.armor] : null;
         const uItem = s.equip && s.equip.utility ? EQUIPMENT_CATALOG[s.equip.utility] : null;
-        const maxBag = 4 + (uItem && uItem.id === 'backpack' ? (uItem.carryBonus || 3) : 0);
+        const maxBag = getMemberCarryKg(s);
         const curArmorHp = aItem ? (typeof s.equip.armorHp === 'number' ? s.equip.armorHp : (aItem.maxDurability || 1)) : 0;
         const armorHpTag = aItem ? ` (${curArmorHp}/${aItem.maxDurability || 1})` : '';
 
@@ -91,7 +91,7 @@
               <div class="font-bold ${aItem ? 'text-emerald-300' : 'text-gray-500'} truncate">${aItem ? `${aItem.name}${armorHpTag}` : '無護具(危險)'}</div>
             </div>
             <div class="bg-[#0c1015] border border-gray-800 rounded p-1.5" title="${uItem ? uItem.desc : ''}">
-              <div class="text-gray-500">🎒 配件(負重${maxBag})</div>
+              <div class="text-gray-500">🎒 配件(負重${maxBag}kg)</div>
               <div class="font-bold text-sky-300 truncate">${uItem ? uItem.name : '無配件'}</div>
             </div>
           </div>
@@ -192,7 +192,7 @@
         const expSquad = activeSurvivors.filter(s => GameState.selectedExpeditionIds.includes(s.id));
         const staySquad = activeSurvivors.filter(s => !GameState.selectedExpeditionIds.includes(s.id));
 
-        const totalCarry = expSquad.reduce((sum, s) => sum + 4 + (s.equip && s.equip.utility === 'backpack' ? 3 : 0), 0);
+        const totalCarry = getSquadCarryKg(expSquad, null);
 
         panel.innerHTML = `
           <div class="border-b border-gray-800 pb-2">
@@ -203,7 +203,7 @@
           <!-- 1. 外勤遠征隊勾選區 -->
           <div class="bg-[#0e131a] border border-red-900/50 rounded-lg p-3 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-red-400">🏃 外勤遠征隊（已選 ${expSquad.length} 人｜徒步負重 ${totalCarry} 格）</span>
+              <span class="text-xs font-bold text-red-400">🏃 外勤遠征隊（已選 ${expSquad.length} 人｜徒步負重 ${totalCarry.toFixed(1)} kg）</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               ${activeSurvivors.map(s => {
