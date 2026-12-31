@@ -54,7 +54,7 @@
 
       const nowIso = new Date().toISOString();
       return {
-        version: typeof TPZ_VERSION !== 'undefined' ? TPZ_VERSION : '0.1.7',
+        version: typeof TPZ_VERSION !== 'undefined' ? TPZ_VERSION : '0.1.8',
         savedAt: nowIso,
         savedAtText: formatSaveTimestamp(nowIso),
         exhaustedAdvantages,
@@ -67,6 +67,8 @@
           tonightFatePreviewId,
           day: GameState.day,
           phase: GameState.phase,
+          phaseMinutesLeft: typeof GameState.phaseMinutesLeft === 'number' ? GameState.phaseMinutesLeft : PHASE_TOTAL_MINUTES,
+          phaseOutIds: Array.isArray(GameState.phaseOutIds) ? [...GameState.phaseOutIds] : [],
           nightStep: GameState.nightStep,
           enclaveTab: GameState.enclaveTab,
           selectedPresentPcId: GameState.selectedPresentPcId,
@@ -178,7 +180,12 @@
       GameState.currentOutbreak = null;
 
       GameState.day = typeof s.day === 'number' && s.day >= 1 ? s.day : 1;
-      GameState.phase = s.phase === 'night' ? 'night' : 'morning';
+      GameState.phase = ['morning', 'afternoon', 'night'].includes(s.phase) ? s.phase : 'morning';
+      const defaultPhaseMins = GameState.phase === 'night' ? 0 : (typeof PHASE_TOTAL_MINUTES === 'number' ? PHASE_TOTAL_MINUTES : 240);
+      GameState.phaseMinutesLeft = (typeof s.phaseMinutesLeft === 'number' && Number.isFinite(s.phaseMinutesLeft))
+        ? Math.max(0, Math.min(typeof PHASE_TOTAL_MINUTES === 'number' ? PHASE_TOTAL_MINUTES : 240, Math.round(s.phaseMinutesLeft)))
+        : defaultPhaseMins;
+      GameState.phaseOutIds = Array.isArray(s.phaseOutIds) ? [...s.phaseOutIds] : [];
       GameState.nightStep = s.nightStep === 'fate' ? 'fate' : 'rest';
       GameState.enclaveTab = ['ops', 'equip', 'present'].includes(s.enclaveTab) ? s.enclaveTab : 'ops';
       GameState.selectedPresentPcId = s.selectedPresentPcId || 'hero';
@@ -340,6 +347,11 @@
 
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
+      {
+        version: 'v0.1.8',
+        title: '時間時段與地圖',
+        items: ['白天拆上午/下午時段、遠征耗時、地圖出擊畫面']
+      },
       {
         version: 'v0.1.7',
         title: '搜刮新制',

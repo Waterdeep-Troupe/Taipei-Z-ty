@@ -150,6 +150,82 @@
       return GameState.enclave.defense + armorDef;
     }
 
+    // 包 C：時間時段與遠征耗時常數與計算函式
+    const PHASE_TOTAL_MINUTES = 240;
+    const STREET_ENCOUNTER_MINUTES = 15;
+
+    function getPhaseLabel(phase) {
+      if (phase === 'afternoon') return '下午';
+      if (phase === 'night') return '夜晚';
+      return '上午';
+    }
+
+    function formatMinutesText(mins) {
+      const m = Math.max(0, Math.round(mins || 0));
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      if (h > 0 && r > 0) return `${h} 小時 ${r} 分`;
+      if (h > 0) return `${h} 小時`;
+      return `${r} 分`;
+    }
+
+    function getVehicleTimeMultiplier(vehicle) {
+      if (!vehicle || vehicle.broken) return 1;
+      const spec = (typeof VEHICLE_SPECS === 'object' && vehicle.type && VEHICLE_SPECS[vehicle.type]) ? VEHICLE_SPECS[vehicle.type] : null;
+      if (spec && typeof spec.timeMult === 'number') return spec.timeMult;
+      if (typeof vehicle.timeMult === 'number') return vehicle.timeMult;
+      return 1;
+    }
+
+    function calcRoundTripMinutes(distMeters, vehicle = null) {
+      const d = Math.max(0, Number(distMeters) || 0);
+      return Math.round((d / 25) * getVehicleTimeMultiplier(vehicle));
+    }
+
+    function calcScavengeRoundMinutes(loc, pool = null) {
+      if (!loc || !loc.pool) return 30;
+      const initTotal = (loc.pool.food || 0) + (loc.pool.water || 0) + (loc.pool.meds || 0) + (loc.pool.fuel || 0);
+      if (initTotal <= 0) return 30;
+      const curPool = pool || (GameState.locationPools && GameState.locationPools[loc.id]) || loc.pool;
+      const curTotal = (curPool.food || 0) + (curPool.water || 0) + (curPool.meds || 0) + (curPool.fuel || 0);
+      const remainRatio = Math.max(0, Math.min(1, curTotal / initTotal));
+      return Math.round(30 * (1 + (1 - remainRatio)));
+    }
+
+    function estimateLocationExpeditionMinutes(loc, vehicle = null) {
+      const pool = (GameState.locationPools && GameState.locationPools[loc.id]) ? GameState.locationPools[loc.id] : loc.pool;
+      const roundTrip = calcRoundTripMinutes(loc.dist || 1000, vehicle);
+      const scavenge1 = calcScavengeRoundMinutes(loc, pool);
+      return { roundTrip, scavenge1, total: roundTrip + scavenge1 };
+    }
+
+    function calcExpeditionActualMinutes(exp) {
+      if (!exp) {
+        return { travelMinutes: 0, scavengeMinutes: 0, encounterMinutes: 0, totalMinutes: 0 };
+      }
+      if (exp.plan && exp.plan.isRelocation) {
+        return {
+          travelMinutes: PHASE_TOTAL_MINUTES,
+          scavengeMinutes: 0,
+          encounterMinutes: 0,
+          totalMinutes: PHASE_TOTAL_MINUTES
+        };
+      }
+      const outDist = Math.max(0, exp.outboundDist || exp.totalDist || 0);
+      const inDist = Math.max(0, outDist + (exp.inboundExtraDist || 0));
+      const outMult = exp.outboundVehicleBroken ? 1 : getVehicleTimeMultiplier(exp.initialVehicleSpec);
+      const inMult = (exp.vehicle && !exp.vehicle.broken) ? getVehicleTimeMultiplier(exp.vehicle) : 1;
+      const travelMinutes = Math.round((outDist / 50) * outMult + (inDist / 50) * inMult);
+      const scavengeMinutes = Math.max(0, Math.round(exp.scavengeMinutes || 0));
+      const encounterMinutes = Math.max(0, (exp.streetEncounters || 0) * STREET_ENCOUNTER_MINUTES);
+      return {
+        travelMinutes,
+        scavengeMinutes,
+        encounterMinutes,
+        totalMinutes: travelMinutes + scavengeMinutes + encounterMinutes
+      };
+    }
+
     // 施加壓力並處理 5 格滿額觸發 Trauma（含首次圖鑑教學彈窗與創傷雙面效果檢查）
     function applyStress(pc, amount, reasonText = '') {
       if (amount <= 0) return null;

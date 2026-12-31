@@ -14,7 +14,9 @@
       
       // 據點狀態
       day: 1,
-      phase: 'morning', // 'morning' | 'daytime' | 'night'
+      phase: 'morning', // 'morning' | 'afternoon' | 'night'
+      phaseMinutesLeft: 240, // 上午/下午各 240 分鐘（08:00-12:00 / 13:00-17:00）
+      phaseOutIds: [], // 本時段曾出擊的成員 ID，避免同成員同日同時段重複領取留守產出
       nightStep: 'rest', // 'rest' (睡前休整) | 'fate' (命運卡)
       enclaveTab: 'ops', // 'ops' | 'equip' | 'present'
       selectedPresentPcId: 'hero',

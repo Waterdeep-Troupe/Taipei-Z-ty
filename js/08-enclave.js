@@ -8,13 +8,28 @@
       document.getElementById('enclaveDesc').textContent = enc.desc;
 
       const phaseMap = {
-        morning: { label: '階段一：晨間編組與留守指派', cls: 'bg-amber-900/70 border-amber-500 text-amber-200' },
-        night:   { label: GameState.nightStep === 'rest' ? '階段三（Step 1）：睡前休整與守夜分配' : '階段三（Step 2）：夜間命運卡考驗', cls: 'bg-red-950/80 border-red-600 text-red-200' }
+        morning:   { label: '上午時段（08:00-12:00）', cls: 'bg-amber-900/70 border-amber-500 text-amber-200' },
+        afternoon: { label: '下午時段（13:00-17:00）', cls: 'bg-orange-900/70 border-orange-500 text-orange-200' },
+        night:     { label: GameState.nightStep === 'rest' ? '夜間（Step 1）：睡前休整與守夜分配' : '夜間（Step 2）：夜間命運卡考驗', cls: 'bg-red-950/80 border-red-600 text-red-200' }
       };
       const pInfo = phaseMap[GameState.phase] || phaseMap.morning;
       const badge = document.getElementById('enclavePhaseBadge');
       badge.textContent = pInfo.label;
       badge.className = `px-2.5 py-0.5 rounded border text-xs font-bold ${pInfo.cls}`;
+
+      const timeBadge = document.getElementById('enclaveTimeBadge');
+      if (timeBadge) {
+        if (GameState.phase === 'night') {
+          timeBadge.textContent = '夜晚結算中';
+          timeBadge.className = 'px-2.5 py-0.5 rounded bg-red-950/80 border border-red-700/80 text-red-200 text-xs font-mono-tech font-bold';
+        } else {
+          const minsLeft = typeof GameState.phaseMinutesLeft === 'number' ? GameState.phaseMinutesLeft : PHASE_TOTAL_MINUTES;
+          timeBadge.textContent = `${getPhaseLabel(GameState.phase)} 剩餘 ${formatMinutesText(minsLeft)}`;
+          timeBadge.className = minsLeft <= 60
+            ? 'px-2.5 py-0.5 rounded bg-red-950/80 border border-red-500 text-red-200 text-xs font-mono-tech font-bold'
+            : 'px-2.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/80 text-emerald-200 text-xs font-mono-tech font-bold';
+        }
+      }
 
       const threatLabels = ['極低', '低', '警戒', '危險（屍群集結）', '極度危險（屍海逼近！）'];
       document.getElementById('enclaveThreatBadge').textContent = `周邊屍潮威脅：${threatLabels[Math.min(4, enc.threatLevel - 1)]}`;
@@ -188,16 +203,26 @@
       // 清理無效的外勤勾選
       GameState.selectedExpeditionIds = GameState.selectedExpeditionIds.filter(id => activeSurvivors.some(s => s.id === id));
 
-      if (GameState.phase === 'morning') {
+      if (GameState.phase === 'morning' || GameState.phase === 'afternoon') {
         const expSquad = activeSurvivors.filter(s => GameState.selectedExpeditionIds.includes(s.id));
-        const staySquad = activeSurvivors.filter(s => !GameState.selectedExpeditionIds.includes(s.id));
+        const phaseOutIds = Array.isArray(GameState.phaseOutIds) ? GameState.phaseOutIds : [];
+        const stayEligibleSquad = activeSurvivors.filter(s => !phaseOutIds.includes(s.id));
+        const minsLeft = typeof GameState.phaseMinutesLeft === 'number' ? GameState.phaseMinutesLeft : PHASE_TOTAL_MINUTES;
+        const phaseLabel = getPhaseLabel(GameState.phase);
+        const nextPhaseLabel = GameState.phase === 'morning' ? '下午' : '夜晚';
+        const timeRange = GameState.phase === 'morning' ? '08:00-12:00' : '13:00-17:00';
 
         const totalCarry = getSquadCarryKg(expSquad, null);
 
         panel.innerHTML = `
-          <div class="border-b border-gray-800 pb-2">
-            <h3 class="text-base font-black text-amber-400">☀️ 晨間雙區編組：外勤遠征 × 留守內政</h3>
-            <p class="text-xs text-gray-400 mt-0.5">勾選要出門遠征的成員；未出門者將留在據點執行專屬內政任務！</p>
+          <div class="border-b border-gray-800 pb-2 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-black ${GameState.phase === 'morning' ? 'text-amber-400' : 'text-orange-400'}">${GameState.phase === 'morning' ? '☀️' : '🌇'} ${phaseLabel}行動編組（${timeRange}）</h3>
+              <p class="text-xs text-gray-400 mt-0.5">時段內可多次出擊卸貨；結束時段時結算留守任務（產出減半取整）。</p>
+            </div>
+            <div class="px-3 py-1.5 rounded-lg font-mono-tech text-xs font-black border ${minsLeft <= 60 ? 'bg-red-950/80 border-red-500 text-red-200' : 'bg-emerald-950/70 border-emerald-500/80 text-emerald-200'}">
+              ${phaseLabel} 剩餘 ${formatMinutesText(minsLeft)}
+            </div>
           </div>
 
           <!-- 1. 外勤遠征隊勾選區 -->
@@ -208,11 +233,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               ${activeSurvivors.map(s => {
                 const checked = GameState.selectedExpeditionIds.includes(s.id);
+                const wentOut = phaseOutIds.includes(s.id);
                 return `
                   <label class="cursor-pointer flex items-center justify-between p-2 rounded border text-xs ${checked ? 'bg-red-950/50 border-red-600 text-white' : 'bg-[#141922] border-gray-800 text-gray-400'}">
                     <div class="flex items-center gap-2">
                       <input type="checkbox" class="exp-squad-chk accent-red-600" value="${s.id}" ${checked ? 'checked' : ''} />
                       <span class="font-bold">${s.name}</span>
+                      ${wentOut ? '<span class="text-[10px] px-1 py-0.2 rounded bg-amber-950/80 border border-amber-700/70 text-amber-300">已出擊</span>' : ''}
                     </div>
                     <span class="font-mono-tech text-[10px]">${s.equip && s.equip.armor ? '🛡️有護具' : '無護具'}</span>
                   </label>
@@ -221,23 +248,23 @@
             </div>
           </div>
 
-          <!-- 2. 據點留守組五大任務指派區 -->
+          <!-- 2. 據點留守組六大任務指派區 -->
           <div class="bg-[#0e131a] border border-sky-900/50 rounded-lg p-3 space-y-2">
-            <div class="text-xs font-bold text-sky-400">🏠 據點留守組（${staySquad.length} 人留守，各自指派工作）</div>
-            ${staySquad.length === 0 ? `<p class="text-xs text-gray-500">全員皆已編入外勤隊，今日無人留守據點。</p>` : `
+            <div class="text-xs font-bold text-sky-400">🏠 據點留守任務（本時段尚未出擊 ${stayEligibleSquad.length} 人，結束${phaseLabel}時結算，產出減半取整）</div>
+            ${stayEligibleSquad.length === 0 ? `<p class="text-xs text-gray-500">全員本時段皆曾出擊，結束${phaseLabel}時無留守產出。</p>` : `
               <div class="space-y-2">
-                ${staySquad.map(s => {
+                ${stayEligibleSquad.map(s => {
                   const curTask = GameState.stayAssignments[s.id] || 'barricade';
                   return `
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 bg-[#141922] p-2 rounded border border-gray-800 text-xs">
                       <span class="font-bold text-white">${s.name} <span class="text-[10px] text-gray-400">(求:${getEffectiveStat(s,'survival')} 膽:${getEffectiveStat(s,'steel')} 情:${getEffectiveStat(s,'soul')})</span></span>
                       <select data-stay-id="${s.id}" class="stay-task-select p-1.5 rounded bg-[#0b0e13] border border-gray-700 text-xs text-amber-200">
-                        <option value="barricade" ${curTask==='barricade'?'selected':''}>🔨 1. 加固圍籬（求生｜防禦+2~3）</option>
-                        <option value="forage_water" ${curTask==='forage_water'?'selected':''}>💧 2. 雨水收集與採集（求生｜穩定產出糧水）</option>
+                        <option value="barricade" ${curTask==='barricade'?'selected':''}>🔨 1. 加固圍籬（求生｜每時段防禦+1~2，減半取整）</option>
+                        <option value="forage_water" ${curTask==='forage_water'?'selected':''}>💧 2. 雨水收集與採集（求生｜每時段產出減半取整）</option>
                         <option value="lookout" ${curTask==='lookout'?'selected':''}>🔭 3. 高處警戒（膽識｜預覽命運＆防夜襲）</option>
                         <option value="camp_work" ${curTask==='camp_work'?'selected':''}>🍲 4. 烹飪與修補（求生｜全員清壓＆修車）</option>
                         <option value="open_up" ${curTask==='open_up'?'selected':''}>💬 5. 談心療傷（情義｜降壓＆揭露Past）</option>
-                        <option value="advantage" ${curTask==='advantage'?'selected':''}>⚙️ 6. 操作據點設施（求生｜啟動Advantage）</option>
+                        <option value="advantage" ${curTask==='advantage'?'selected':''}>⚙️ 6. 操作據點設施（求生｜數值減半取整）</option>
                       </select>
                     </div>
                   `;
@@ -249,14 +276,17 @@
           <!-- 執行按鈕 -->
           <div class="space-y-2 pt-1">
             ${expSquad.length > 0 ? `
-              <button id="btnOpenPlanModal" class="w-full p-3 rounded-lg bg-red-800 hover:bg-red-700 text-center border border-red-500 transition shadow-lg font-black text-white text-sm">
-                🗺️ 執行留守指派並擬定遠征計畫出發（${expSquad.length} 人出征）➔
+              <button id="btnOpenMapModal" class="w-full p-3 rounded-lg bg-red-800 hover:bg-red-700 text-center border border-red-500 transition shadow-lg font-black text-white text-sm">
+                🗺️ 出擊：開啟台北探索地圖（${expSquad.length} 人）➔
               </button>
             ` : `
-              <button id="btnExecuteOnlyStay" class="w-full p-3 rounded-lg bg-sky-800 hover:bg-sky-700 text-center border border-sky-500 transition shadow-lg font-black text-white text-sm">
-                🏠 全員留守據點：執行今日內政任務並進入夜晚 ➔
+              <button id="btnOpenMapModal" disabled class="w-full p-3 rounded-lg bg-zinc-900 text-center border border-zinc-800 text-zinc-500 font-bold text-sm cursor-not-allowed">
+                請先勾選至少 1 名外勤成員再出擊
               </button>
             `}
+            <button id="btnAdvancePhase" class="w-full p-2.5 rounded-lg bg-sky-900/80 hover:bg-sky-800 text-center border border-sky-600/80 transition font-bold text-sky-100 text-xs sm:text-sm">
+              ⏭️ 結束${phaseLabel}（結算留守並推進至${nextPhaseLabel}）
+            </button>
           </div>
         `;
 
@@ -281,25 +311,14 @@
           };
         });
 
-        const btnPlan = document.getElementById('btnOpenPlanModal');
-        if (btnPlan) btnPlan.onclick = openMakeAPlanModal;
+        const btnMap = document.getElementById('btnOpenMapModal');
+        if (btnMap && !btnMap.disabled) {
+          btnMap.onclick = () => openExpeditionMapModal();
+        }
 
-        const btnStayOnly = document.getElementById('btnExecuteOnlyStay');
-        if (btnStayOnly) {
-          btnStayOnly.onclick = () => {
-            const stayReports = resolveStayAtHomeTasks();
-            GameState.phase = 'night';
-            GameState.nightStep = 'rest';
-            renderEnclaveScreen();
-            saveGame('stay_only_to_night');
-            if (stayReports.length > 0) {
-              renderOutcomeOnlyModal({
-                title: '📋 今日據點留守內政執行報告',
-                lines: stayReports,
-                onContinue: () => closeModal()
-              });
-            }
-          };
+        const btnEndPhase = document.getElementById('btnAdvancePhase');
+        if (btnEndPhase) {
+          btnEndPhase.onclick = () => advanceDayPhase({ reason: 'manual_end_phase' });
         }
       } else if (GameState.phase === 'night') {
         const needFood = activeSurvivors.length;
@@ -372,13 +391,67 @@
       }
     }
 
-    // 結算所有留守成員的六大內政任務（回傳戰報明細供彈窗展示）
-    function resolveStayAtHomeTasks() {
+    // 推進白天時段：上午 -> 下午 -> 夜晚（時段結束時結算一次留守任務，產出減半取整）
+    function advanceDayPhase(options = {}) {
+      if (GameState.phase !== 'morning' && GameState.phase !== 'afternoon') return;
+      const curPhase = GameState.phase;
+      const curLabel = getPhaseLabel(curPhase);
+      const nextLabel = curPhase === 'morning' ? '下午' : '夜晚';
+      const minsLeft = typeof GameState.phaseMinutesLeft === 'number' ? GameState.phaseMinutesLeft : PHASE_TOTAL_MINUTES;
+
+      if (!options.skipConfirm) {
+        const msg = minsLeft > 0
+          ? `確定要提前結束${curLabel}（尚餘 ${formatMinutesText(minsLeft)}）並推進至${nextLabel}嗎？本時段尚未出擊的成員將結算留守任務（產出減半取整）。`
+          : `確定要結束${curLabel}並推進至${nextLabel}嗎？`;
+        if (!confirm(msg)) return;
+      }
+
       const activeSurvivors = GameState.survivors.filter(s => !s.broken);
-      const staySquad = activeSurvivors.filter(s => !GameState.selectedExpeditionIds.includes(s.id));
+      const phaseOutIds = Array.isArray(GameState.phaseOutIds) ? GameState.phaseOutIds : [];
+      const staySquad = activeSurvivors.filter(s => !phaseOutIds.includes(s.id));
+      const stayReports = resolveStayAtHomeTasks(staySquad);
+
+      if (curPhase === 'morning') {
+        GameState.phase = 'afternoon';
+        GameState.phaseMinutesLeft = PHASE_TOTAL_MINUTES;
+        GameState.phaseOutIds = [];
+        addEnclaveLog(`🌇 上午結束，進入下午時段（13:00-17:00，剩餘 ${formatMinutesText(PHASE_TOTAL_MINUTES)}）。`, 'text-orange-300 font-bold');
+      } else {
+        GameState.phase = 'night';
+        GameState.nightStep = 'rest';
+        GameState.phaseMinutesLeft = 0;
+        GameState.phaseOutIds = [];
+        addEnclaveLog(`🌙 下午結束，進入夜間休整與命運考驗。`, 'text-red-300 font-bold');
+      }
+
+      switchScreen('enclave');
+      renderEnclaveScreen();
+      saveGame(options.reason || (curPhase === 'morning' ? 'advance_to_afternoon' : 'advance_to_night'));
+
+      if (stayReports.length > 0) {
+        renderOutcomeOnlyModal({
+          title: `📋 ${curLabel}結束：留守內政結算報告（產出減半取整）`,
+          lines: stayReports,
+          onContinue: () => closeModal()
+        });
+      }
+    }
+
+    function halveStayOutput(val) {
+      return Math.max(0, Math.floor((Number(val) || 0) / 2));
+    }
+
+    // 結算所有留守成員的六大內政任務（包 C：每時段結算一次，產出減半取整）
+    function resolveStayAtHomeTasks(staySquadOverride = null) {
+      const activeSurvivors = GameState.survivors.filter(s => !s.broken);
+      const phaseOutIds = Array.isArray(GameState.phaseOutIds) ? GameState.phaseOutIds : [];
+      const staySquad = Array.isArray(staySquadOverride)
+        ? staySquadOverride
+        : activeSurvivors.filter(s => !phaseOutIds.includes(s.id));
       const reports = [];
       if (staySquad.length === 0) return reports;
 
+      const phaseLabel = getPhaseLabel(GameState.phase);
       staySquad.forEach(actor => {
         const task = GameState.stayAssignments[actor.id] || 'barricade';
         recordMilestone(actor, 'stayWorkCount', 1);
@@ -388,41 +461,49 @@
           const roll = drawSurvivorMove(getEffectiveStat(actor, 'survival'), actor);
           const mechBonus = (actor.pastId === 'mechanic' && actor.pastRevealed) ? 1 : 0;
           if (roll.result === 'triumph') {
-            GameState.enclave.defense += 3 + mechBonus;
-            GameState.enclave.gearPoints += 1;
+            const defGain = halveStayOutput(3 + mechBonus);
+            const gearGain = halveStayOutput(1);
+            GameState.enclave.defense += defGain;
+            GameState.enclave.gearPoints += gearGain;
             GameState.enclave.threatLevel = Math.max(1, GameState.enclave.threatLevel - 1);
             triggerPresentStressRelief(actor, 'barricade_win', '成功構築堅固防線');
-            const msg = `🔨 ${actor.name}【加固圍籬：大成功】據點防禦 +${3 + mechBonus}、拆解出可用零件 +1 Gear，周邊威脅 -1！`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-emerald-400');
+            const msg = `🔨 ${actor.name}【加固圍籬：大成功】據點防禦 +${defGain}${gearGain > 0 ? `、零件 +${gearGain} Gear` : ''}，周邊威脅 -1（時段減半結算）！`;
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-emerald-400');
             reports.push(msg);
           } else if (roll.result === 'edge') {
-            GameState.enclave.defense += 2 + mechBonus;
-            const msg = `🔨 ${actor.name}【加固圍籬：險勝】據點防禦 +${2 + mechBonus}。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-amber-300');
+            const defGain = halveStayOutput(2 + mechBonus);
+            GameState.enclave.defense += defGain;
+            const msg = `🔨 ${actor.name}【加固圍籬：險勝】據點防禦 +${defGain}（時段減半結算）。`;
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-amber-300');
             reports.push(msg);
           } else {
             const msg = `🔨 ${actor.name}【加固圍籬：失手】手邊建材不足，進度緩慢（防禦 +0，未驚動屍群）。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-gray-400');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-gray-400');
             reports.push(msg);
           }
         } else if (task === 'forage_water') {
           const roll = drawSurvivorMove(getEffectiveStat(actor, 'survival'), actor);
           if (roll.result === 'triumph') {
-            GameState.enclave.food += 2;
-            GameState.enclave.water += 3;
-            const msg = `💧 ${actor.name}【雨水收集與採集：大成功】食物 +2、飲水 +3！`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-emerald-400');
+            const foodGain = halveStayOutput(2);
+            const waterGain = halveStayOutput(3);
+            GameState.enclave.food += foodGain;
+            GameState.enclave.water += waterGain;
+            const msg = `💧 ${actor.name}【雨水收集與採集：大成功】食物 +${foodGain}、飲水 +${waterGain}（時段減半結算）！`;
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-emerald-400');
             reports.push(msg);
           } else if (roll.result === 'edge') {
-            GameState.enclave.food += 1;
-            GameState.enclave.water += 2;
-            const msg = `💧 ${actor.name}【雨水收集與採集：險勝】食物 +1、飲水 +2。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-sky-300');
+            const foodGain = halveStayOutput(1);
+            const waterGain = halveStayOutput(2);
+            GameState.enclave.food += foodGain;
+            GameState.enclave.water += waterGain;
+            const msg = `💧 ${actor.name}【雨水收集與採集：險勝】食物 +${foodGain}、飲水 +${waterGain}（時段減半結算）。`;
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-sky-300');
             reports.push(msg);
           } else {
-            GameState.enclave.water += 1;
-            const msg = `💧 ${actor.name}【雨水收集與採集：失手】只接獲少量雨水（飲水 +1）。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-gray-400');
+            const waterGain = halveStayOutput(1);
+            GameState.enclave.water += waterGain;
+            const msg = `💧 ${actor.name}【雨水收集與採集：失手】僅接獲少量雨水（飲水 +${waterGain}，時段減半結算）。`;
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-gray-400');
             reports.push(msg);
           }
         } else if (task === 'lookout') {
@@ -433,11 +514,11 @@
             GameState.enclave.threatLevel = Math.max(1, GameState.enclave.threatLevel - 1);
             GameState.tonightFatePreview = peekNextFateCard();
             const msg = `🔭 ${actor.name}【高處警戒：成功】周邊威脅 -1，並提前預覽今晚命運【${GameState.tonightFatePreview.type}】！`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-sky-300');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-sky-300');
             reports.push(msg);
           } else {
             const msg = `🔭 ${actor.name}【高處警戒：失手】濃霧遮蔽視線，未能獲得有效預警。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-gray-400');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-gray-400');
             reports.push(msg);
           }
         } else if (task === 'camp_work') {
@@ -450,16 +531,16 @@
             if (brokenVeh) {
               brokenVeh.broken = false;
               const msg = `🍲 ${actor.name}【烹飪與修補：成功】全員壓力 -1，並順手修好了「${brokenVeh.name}」！`;
-              addEnclaveLog(`[留守] ${msg}`, 'text-emerald-400');
+              addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-emerald-400');
               reports.push(msg);
             } else {
               const msg = `🍲 ${actor.name}【烹飪與修補：成功】煮出熱食使全員壓力 -1！`;
-              addEnclaveLog(`[留守] ${msg}`, 'text-emerald-400');
+              addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-emerald-400');
               reports.push(msg);
             }
           } else {
             const msg = `🍲 ${actor.name}【烹飪與修補：失手】爐火受潮未能煮成熱食，效果有限。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-gray-400');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-gray-400');
             reports.push(msg);
           }
         } else if (task === 'open_up') {
@@ -478,11 +559,11 @@
               addEnclaveLog(`📜 【揭露機密檔案】${hero.name} 在談心中揭露了過去「${hero.pastInfo.name}」的身分，永久獲得職業被動！`, 'text-amber-300 font-bold');
             }
             const msg = `💬 ${actor.name}【談心療傷：成功】全員壓力 -1${revealNote ? `，${revealNote}` : '！'}`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-sky-300');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-sky-300');
             reports.push(msg);
           } else {
             const msg = `💬 ${actor.name}【談心療傷：失手】氣氛沉重難以打開心扉，未能降低壓力。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-gray-400');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-gray-400');
             reports.push(msg);
           }
         } else if (task === 'advantage') {
@@ -490,48 +571,57 @@
           const adv = availAdvId ? ADVANTAGES_DB[availAdvId] : null;
           if (!adv) {
             const msg = `⚙️ ${actor.name}【操作據點設施】目前據點內已無尚未耗盡的可用設施。`;
-            addEnclaveLog(`[留守] ${msg}`, 'text-gray-400');
+            addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-gray-400');
             reports.push(msg);
           } else {
             const roll = drawSurvivorMove(getEffectiveStat(actor, 'survival'), actor);
             if (roll.result === 'triumph' || roll.result === 'edge') {
               let effectDesc = '';
               if (adv.id === 'fences') {
-                GameState.enclave.defense += 3;
-                effectDesc = '全面檢修鐵網，據點防禦 +3';
+                const g = halveStayOutput(3);
+                GameState.enclave.defense += g;
+                effectDesc = `全面檢修鐵網，據點防禦 +${g}`;
               } else if (adv.id === 'armory') {
                 activeSurvivors.forEach(s => { s.armedBuff = true; });
                 effectDesc = '配發制式彈藥，全員獲得武裝火力加成（狠勁 +1）';
               } else if (adv.id === 'infirmary') {
-                activeSurvivors.forEach(s => { s.stress = Math.max(0, s.stress - 2); });
-                effectDesc = '進行全員健檢與包紮，全員壓力 -2';
+                const g = halveStayOutput(2);
+                activeSurvivors.forEach(s => { s.stress = Math.max(0, s.stress - g); });
+                effectDesc = `進行全員健檢與包紮，全員壓力 -${g}`;
               } else if (adv.id === 'garage') {
+                const g = halveStayOutput(2);
                 GameState.vehicles.forEach(v => { v.broken = false; });
-                GameState.enclave.fuel += 2;
-                effectDesc = '修復所有受損載具並抽出備用汽油 +2 桶';
+                GameState.enclave.fuel += g;
+                effectDesc = `修復所有受損載具並抽出備用汽油 +${g} 桶`;
               } else if (adv.id === 'cafeteria') {
-                activeSurvivors.forEach(s => { s.stress = Math.max(0, s.stress - 2); });
-                GameState.enclave.food += 2;
-                effectDesc = '啟用大型廚房烹煮熱食，全員壓力 -2 且整理出食物 +2';
+                const sg = halveStayOutput(2);
+                const fg = halveStayOutput(2);
+                activeSurvivors.forEach(s => { s.stress = Math.max(0, s.stress - sg); });
+                GameState.enclave.food += fg;
+                effectDesc = `啟用大型廚房烹煮熱食，全員壓力 -${sg} 且整理出食物 +${fg}`;
               } else if (adv.id === 'quarantine') {
-                GameState.enclave.threatLevel = Math.max(1, GameState.enclave.threatLevel - 2);
-                effectDesc = '強化隔離檢疫緩衝區，周邊威脅 -2';
+                const g = halveStayOutput(2);
+                GameState.enclave.threatLevel = Math.max(1, GameState.enclave.threatLevel - g);
+                effectDesc = `強化隔離檢疫緩衝區，周邊威脅 -${g}`;
               } else if (adv.id === 'generators') {
-                GameState.enclave.defense += 3;
-                effectDesc = '重啟高壓探照燈與電網，據點防禦 +3';
+                const g = halveStayOutput(3);
+                GameState.enclave.defense += g;
+                effectDesc = `重啟高壓探照燈與電網，據點防禦 +${g}`;
               } else if (adv.id === 'helicopter') {
-                GameState.enclave.food += 3;
-                GameState.enclave.meds += 2;
-                effectDesc = '低空偵察空投點並帶回物資（食物 +3、藥品 +2）';
+                const fg = halveStayOutput(3);
+                const mg = halveStayOutput(2);
+                GameState.enclave.food += fg;
+                GameState.enclave.meds += mg;
+                effectDesc = `低空偵察空投點並帶回物資（食物 +${fg}、藥品 +${mg}）`;
               }
               if (roll.result === 'edge') adv.exhausted = true;
-              const msg = `⚙️ ${actor.name} 啟動【${adv.icon} ${adv.name}】！${effectDesc}${roll.result === 'edge' ? '（設施暫時耗盡）' : ''}。`;
-              addEnclaveLog(`[留守] ${msg}`, 'text-emerald-400');
+              const msg = `⚙️ ${actor.name} 啟動【${adv.icon} ${adv.name}】！${effectDesc}（時段減半結算）${roll.result === 'edge' ? '（設施暫時耗盡）' : ''}。`;
+              addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-emerald-400');
               reports.push(msg);
             } else {
               adv.exhausted = true;
               const msg = `💥 ${actor.name} 操作【${adv.icon} ${adv.name}】時發生過載故障並耗盡！`;
-              addEnclaveLog(`[留守] ${msg}`, 'text-red-400');
+              addEnclaveLog(`[${phaseLabel}留守] ${msg}`, 'text-red-400');
               reports.push(msg);
             }
           }

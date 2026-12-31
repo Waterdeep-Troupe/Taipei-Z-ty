@@ -51,6 +51,12 @@
         plan,
         squad,
         vehicle,
+        initialVehicleSpec: vehicle ? { type: vehicle.type, timeMult: getVehicleTimeMultiplier(vehicle) } : null,
+        outboundVehicleBroken: false,
+        outboundDist: 0,
+        inboundExtraDist: 0,
+        scavengeMinutes: 0,
+        streetEncounters: 0,
         maxCarry,
         stage: 'outbound', // 'outbound' | 'indoor' | 'inbound'
         paused: false,
@@ -82,7 +88,9 @@
 
       if (plan.location.type !== 'prologue') {
         GameState.statsSummary.expeditions += 1;
+        if (!Array.isArray(GameState.phaseOutIds)) GameState.phaseOutIds = [];
         squad.forEach(member => {
+          if (!GameState.phaseOutIds.includes(member.id)) GameState.phaseOutIds.push(member.id);
           recordMilestone(member, 'totalExpeditions', 1);
           if (squad.length === 1) recordMilestone(member, 'soloExpeditions', 1);
           if (plan.location.id === 'pharmacy' || plan.location.id === 'hospital') recordMilestone(member, 'visitedMedical', 1);
@@ -370,6 +378,7 @@
 
     function enterTargetBuilding() {
       const exp = GameState.expedition;
+      exp.outboundDist = Math.max(0, Math.round(exp.totalDist || 0));
       exp.stage = 'indoor';
       exp.roomIndex = 0;
       exp.roomProgress = 0;
@@ -436,6 +445,7 @@
     // 全自動遭遇喪屍群結算 (Fight / Fool / Flee + Go on Point)
     function resolveAutoZombieEncounter() {
       const exp = GameState.expedition;
+      exp.streetEncounters = (exp.streetEncounters || 0) + 1;
       const point = getPointPerson(exp);
       const isHorde = Math.random() < (0.15 + exp.plan.location.danger * 0.08);
       const zombieLabel = isHorde ? '遮天蔽日的屍海 (Horde)' : '遊蕩屍群 (Swarm)';
@@ -550,7 +560,10 @@
           return;
         }
         appendExpLog(`🧟 咬傷牌庫：【更多喪屍】嘶吼引來更多屍群，剩餘路程延長 180m！`, 'text-orange-400');
-        if (exp) exp.totalDist += 180;
+        if (exp) {
+          exp.totalDist += 180;
+          if (exp.stage === 'inbound') exp.inboundExtraDist = (exp.inboundExtraDist || 0) + 180;
+        }
       } else if (bCard.type === 'breaks') {
         if (armorInfo && armorInfo.breakImmune) {
           appendExpLog(`🏍️ 咬傷牌庫：【東西壞了】但「${armorInfo.name}」堅固耐撞，完全抵銷了裝備損毀！`, 'text-sky-300');
@@ -559,6 +572,7 @@
         // 若正在駕駛載具，有機會發生爆胎/拋錨！
         if (exp && exp.vehicle && !exp.vehicle.broken && Math.random() < 0.5) {
           exp.vehicle.broken = true;
+          if (exp.stage === 'outbound') exp.outboundVehicleBroken = true;
           exp.maxCarry = getSquadCarryKg(exp.squad, exp.vehicle);
           appendExpLog(`💥 咬傷牌庫：【載具拋錨】${exp.vehicle.name} 撞上路障爆胎受損！小隊被迫棄車徒步（負重上限降至 ${exp.maxCarry.toFixed(1)} kg）！`, 'text-red-400 font-bold');
           return;
@@ -867,6 +881,7 @@
         } else {
           appendExpLog(`❌ ${npc.name} 驚恐萬分拒絕開門，並大喊引來了附近喪屍（距離 +150m）！`, 'text-red-400');
           exp.totalDist += 150;
+          if (exp.stage === 'inbound') exp.inboundExtraDist = (exp.inboundExtraDist || 0) + 150;
           outcomeTitle = '✕ 交涉失敗，驚動周邊屍群';
           outcomeLines.push(`📢 對方驚慌大叫引來附近喪屍，小隊被迫繞路（距離 +150m）。`);
         }
@@ -954,6 +969,7 @@
       document.getElementById('btnUglyDetour').onclick = () => {
         if (!lockModalButtons()) return;
         exp.totalDist += 300;
+        if (exp.stage === 'inbound') exp.inboundExtraDist = (exp.inboundExtraDist || 0) + 300;
         appendExpLog(`🛤️ 小隊沿著高架橋護欄冷靜繞行 300m，安全避開了埋伏。`, 'text-amber-300');
         renderOutcomeOnlyModal({
           title: '🛤️ 決定繞行高架橋護欄',
@@ -1052,7 +1068,12 @@
       const roll = drawSurvivorMove(drawCount, leader, true);
       showFlippedCards(roll.drawn);
 
-      // 2. 計算 gear 點與成功係數（係數不含 gearBias 修正）
+      // 2. 計算本輪搜刮耗時（扣池前依池現量/初始量計算）
+      const pool = GameState.locationPools && GameState.locationPools[loc.id];
+      const roundScavengeMin = calcScavengeRoundMinutes(loc, pool);
+      exp.scavengeMinutes = (exp.scavengeMinutes || 0) + roundScavengeMin;
+
+      // 3. 計算 gear 點與成功係數（係數不含 gearBias 修正）
       let rawGear = 0;
       roll.drawn.forEach(c => {
         if (c === 'triumph') rawGear += 2;
@@ -1063,8 +1084,7 @@
       const roundGear = rawGear + biasBonus;
       exp.loot.gearPoints += roundGear;
 
-      // 3. 依策略配比與公斤負重上限從地點池扣池入 loot
-      const pool = GameState.locationPools && GameState.locationPools[loc.id];
+      // 4. 依策略配比與公斤負重上限從地點池扣池入 loot
       const { gained, addedUnits } = allocateScavengeLoot(loc, exp, coeff);
 
       // 4. Triumph 特色掉落（每輪至多一件，進據點倉庫）
@@ -1099,12 +1119,12 @@
       if (gainTags.length > 0) {
         spawnCanvasPopup(addedUnits > 0 ? `+${addedUnits} 物資!` : `+${roundGear} 零件!`, '#fbbf24');
         appendExpLog(
-          `🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 ${coeff.toFixed(2)}）：${gainTags.join(' ')}`,
+          `🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 ${coeff.toFixed(2)}｜耗時 ${roundScavengeMin} 分）：${gainTags.join(' ')}`,
           'text-emerald-400 font-bold'
         );
       } else {
         spawnCanvasPopup(`空無一物`, '#9ca3af');
-        appendExpLog(`🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 0.00）：一無所獲。`, 'text-gray-400');
+        appendExpLog(`🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 0.00｜耗時 ${roundScavengeMin} 分）：一無所獲。`, 'text-gray-400');
       }
 
       if (droppedItemName) {
@@ -1252,6 +1272,9 @@
 
     function startReturnTrip() {
       const exp = GameState.expedition;
+      if (!exp.outboundDist) {
+        exp.outboundDist = Math.max(0, Math.round(exp.currentDist || exp.totalDist || 0));
+      }
       exp.stage = 'inbound';
       exp.currentDist = 0;
       exp.totalDist = Math.floor(exp.totalDist * 0.75);
@@ -1261,6 +1284,8 @@
 
     function finishPrologueToEnclave() {
       GameState.phase = 'morning';
+      GameState.phaseMinutesLeft = PHASE_TOTAL_MINUTES;
+      GameState.phaseOutIds = [];
       updateHUD();
       renderEnclaveScreen();
       switchScreen('enclave');
@@ -1279,6 +1304,12 @@
       GameState.enclave.fuel += exp.loot.fuel;
       GameState.enclave.gearPoints += exp.loot.gearPoints;
 
+      // 扣除本趟遠征實際耗時
+      const timeInfo = calcExpeditionActualMinutes(exp);
+      const beforeMins = typeof GameState.phaseMinutesLeft === 'number' ? GameState.phaseMinutesLeft : PHASE_TOTAL_MINUTES;
+      GameState.phaseMinutesLeft = Math.max(0, beforeMins - timeInfo.totalMinutes);
+      const phaseLabel = getPhaseLabel(GameState.phase);
+
       // 若隊員裝備急救包，自動恢復 1 壓力
       exp.squad.forEach(s => {
         if (s.equip && s.equip.utility === 'medkit' && s.stress > 0) {
@@ -1287,16 +1318,20 @@
       });
 
       addEnclaveLog(
-        `📦 遠征隊平安返回據點！帶回：食物 +${exp.loot.food}、飲水 +${exp.loot.water}、藥品 +${exp.loot.meds}、防禦 +${exp.loot.defense}、汽油 +${exp.loot.fuel}、零件 +${exp.loot.gearPoints} Gear。`,
+        `📦 遠征隊平安返回據點卸貨！帶回：食物 +${exp.loot.food}、飲水 +${exp.loot.water}、藥品 +${exp.loot.meds}、防禦 +${exp.loot.defense}、汽油 +${exp.loot.fuel}、零件 +${exp.loot.gearPoints} Gear。` +
+        `（耗時 ${formatMinutesText(timeInfo.totalMinutes)}：往返 ${timeInfo.travelMinutes} 分＋搜刮 ${timeInfo.scavengeMinutes} 分＋遭遇 ${timeInfo.encounterMinutes} 分；${phaseLabel}剩餘 ${formatMinutesText(GameState.phaseMinutesLeft)}）`,
         'text-emerald-400 font-bold'
       );
 
       setTimeout(() => {
-        GameState.phase = 'night';
-        updateHUD();
-        renderEnclaveScreen();
-        switchScreen('enclave');
-        saveGame('expedition_return');
+        if (GameState.phaseMinutesLeft <= 0) {
+          advanceDayPhase({ skipConfirm: true, reason: 'expedition_return_phase_end' });
+        } else {
+          updateHUD();
+          renderEnclaveScreen();
+          switchScreen('enclave');
+          saveGame('expedition_return');
+        }
       }, 900);
     }
 
@@ -1314,6 +1349,7 @@
       GameState.enclave.meds += exp.loot.meds;
       GameState.enclave.fuel += exp.loot.fuel;
       GameState.enclave.gearPoints += exp.loot.gearPoints;
+      GameState.phaseMinutesLeft = 0;
 
       // 若佔領警察分局且車庫沒有警車，自動獲得一輛警用巡邏車！
       if ((loc.id === 'police_station' || loc.id === 'precinct') && !GameState.vehicles.some(v => v.type === 'police_car')) {
@@ -1325,15 +1361,10 @@
         triggerPresentStressRelief(s, 'relocate', '成功帶領全隊遷徙至新據點');
       });
 
-      addEnclaveLog(`🏰 【全員遷徙成功】全體倖存者正式進駐「${spec.name}」，並解鎖全新據點優勢設施！`, 'text-amber-300 font-black');
+      addEnclaveLog(`🏰 【全員遷徙成功】全體倖存者正式進駐「${spec.name}」（耗時整時段 ${PHASE_TOTAL_MINUTES} 分），並解鎖全新據點優勢設施！`, 'text-amber-300 font-black');
 
       setTimeout(() => {
-        GameState.phase = 'night';
-        GameState.nightStep = 'rest';
-        updateHUD();
-        renderEnclaveScreen();
-        switchScreen('enclave');
-        saveGame('relocation_return');
+        advanceDayPhase({ skipConfirm: true, reason: 'relocation_return' });
       }, 1000);
     }
 

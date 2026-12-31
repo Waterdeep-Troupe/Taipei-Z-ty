@@ -394,6 +394,8 @@
         }
         GameState.day += 1;
         GameState.phase = 'morning';
+        GameState.phaseMinutesLeft = PHASE_TOTAL_MINUTES;
+        GameState.phaseOutIds = [];
         GameState.nightStep = 'rest';
         if (typeof applyLocationDecay === 'function') applyLocationDecay();
         renderEnclaveScreen();
@@ -560,7 +562,10 @@
       }
 
       resBar.classList.remove('hidden');
-      subTitle.textContent = `Day ${GameState.day} ｜ ${GameState.enclave.name}`;
+      const phaseTag = GameState.phase === 'night'
+        ? '夜晚'
+        : `${getPhaseLabel(GameState.phase)} 剩餘 ${formatMinutesText(GameState.phaseMinutesLeft)}`;
+      subTitle.textContent = `Day ${GameState.day}・${phaseTag} ｜ ${GameState.enclave.name}`;
       document.getElementById('hudFood').textContent = GameState.enclave.food;
       document.getElementById('hudWater').textContent = GameState.enclave.water;
       document.getElementById('hudMeds').textContent = GameState.enclave.meds;
@@ -622,13 +627,21 @@
       `).join('');
     }
 
-    function showModal(html) {
+    function showModal(html, wide = false) {
       GameState.modalLocked = false;
-      document.getElementById('modalContent').innerHTML = html;
+      const content = document.getElementById('modalContent');
+      content.classList.toggle('max-w-6xl', Boolean(wide));
+      content.classList.toggle('max-w-2xl', !wide);
+      content.innerHTML = html;
       document.getElementById('modalBackdrop').classList.remove('hidden');
     }
 
     function closeModal() {
+      const content = document.getElementById('modalContent');
+      if (content) {
+        content.classList.remove('max-w-6xl');
+        content.classList.add('max-w-2xl');
+      }
       document.getElementById('modalBackdrop').classList.add('hidden');
     }
 

@@ -324,11 +324,11 @@
       medkit:     { id: 'medkit',     slot: 'utility', name: '野戰急救包',     costGear: 2, desc: '【戰地止血】遠征結束自動清 1 壓力；遭遇「局勢惡化 (Escalation)」時自動抵銷壓力增加！', healBonus: 1 }
     };
 
-    // 載具規格資料庫（carry 單位：kg）
+    // 載具規格資料庫（carry 單位：kg，timeMult：往返時間倍率）
     const VEHICLE_SPECS = {
-      moto:       { type: 'moto',       name: '雙載重型機車',   carry: 20,  fuelCost: 1, evadeBonus: 0.30, repairCost: 3, desc: '載重 +20 kg｜耗油 1/趟｜穿梭台北巷弄，遇敵率 -30%。' },
-      police_car: { type: 'police_car', name: '警用巡邏車',     carry: 60,  fuelCost: 2, evadeBonus: 0.50, repairCost: 4, desc: '載重 +60 kg｜耗油 2/趟｜車身提供掩護，遇敵率 -50%。' },
-      van:        { type: 'van',        name: '得利卡廂型貨車', carry: 150, fuelCost: 3, evadeBonus: -0.10, repairCost: 4, desc: '載重 +150 kg｜耗油 3/趟｜大搜刮與搬家神器，引擎聲較易引怪。' }
+      moto:       { type: 'moto',       name: '雙載重型機車',   carry: 20,  fuelCost: 1, evadeBonus: 0.30, timeMult: 0.40, repairCost: 3, desc: '載重 +20 kg｜耗油 1/趟｜往返時間 x0.4｜遇敵率 -30%。' },
+      police_car: { type: 'police_car', name: '警用巡邏車',     carry: 60,  fuelCost: 2, evadeBonus: 0.50, timeMult: 0.35, repairCost: 4, desc: '載重 +60 kg｜耗油 2/趟｜往返時間 x0.35｜遇敵率 -50%。' },
+      van:        { type: 'van',        name: '得利卡廂型貨車', carry: 150, fuelCost: 3, evadeBonus: -0.10, timeMult: 0.45, repairCost: 4, desc: '載重 +150 kg｜耗油 3/趟｜往返時間 x0.45｜引擎聲較易引怪。' }
     };
 
     // 資源單位重量 (kg/份) 與搜刮策略配比
@@ -386,6 +386,7 @@
         name: '巷口 24H 連鎖超商',
         type: 'scavenge',
         dist: 1000,
+        mapAngle: 0,
         danger: 1,
         lootFocus: '食物與瓶裝水',
         desc: '鐵捲門拉下一半，貨架上還散落著飯糰、泡麵與礦泉水。',
@@ -401,6 +402,7 @@
         name: '大安區連鎖藥局',
         type: 'scavenge',
         dist: 1300,
+        mapAngle: 54,
         danger: 2,
         lootFocus: '抗生素、急救包與少量物資',
         desc: '玻璃櫥窗碎裂，處方藥櫃後方傳來抓門聲，但裡面有珍貴的醫療用品。',
@@ -418,6 +420,7 @@
         name: '環河南路水電五金行',
         type: 'scavenge',
         dist: 1400,
+        mapAngle: 222,
         danger: 2,
         lootFocus: '建材防禦物資與近戰工具',
         desc: '堆滿角鋼、鐵絲網與發電機零件的老店，是加固據點的寶庫。',
@@ -436,6 +439,7 @@
         name: '東門傳統市場',
         type: 'scavenge',
         dist: 1200,
+        mapAngle: 110,
         danger: 2,
         lootFocus: '大量乾糧食物與飲水',
         desc: '鐵皮遮雨棚下堆滿翻倒的菜籃與冷凍櫃，腐敗氣息混雜其中，但仍有大量耐放食材與飲水。',
@@ -451,6 +455,7 @@
         name: '饒河街夜市',
         type: 'scavenge',
         dist: 1800,
+        mapAngle: 82,
         danger: 2,
         lootFocus: '食物、飲水與攤販燃料',
         desc: '熄燈的觀光夜市招牌垂掛半空，長街兩側攤車與備料冰櫃裡還留有不少食物與備用燃料。',
@@ -468,6 +473,7 @@
         name: '市立高中校園',
         type: 'scavenge',
         dist: 1500,
+        mapAngle: 278,
         danger: 2,
         lootFocus: '食物、飲水、藥品與社團武器',
         desc: '鐵門半掩的校園操場空曠寂靜，員生社、健康中心與社團器材室裡可能藏著防身傢伙。',
@@ -486,6 +492,7 @@
         name: '中油加油站',
         type: 'scavenge',
         dist: 1600,
+        mapAngle: 334,
         danger: 3,
         lootFocus: '大量汽油與少量商店補給',
         desc: '棄置車輛堵在加油島前，一旦發生碰撞或交火極易引來屍群，但油槽與油桶是稀缺的燃料寶庫。',
@@ -501,6 +508,7 @@
         name: '龍山寺',
         type: 'scavenge',
         dist: 1700,
+        mapAngle: 194,
         danger: 1,
         lootFocus: '平安米食物與淨水',
         desc: '厚實的石牆與木門擋住多數遊蕩喪屍，香客留下的供品與後殿儲藏室的平安米能暫解燃眉之急。',
@@ -516,6 +524,7 @@
         name: '信義區百貨公司',
         type: 'scavenge',
         dist: 2000,
+        mapAngle: 26,
         danger: 3,
         lootFocus: '綜合糧水、藥品與戶外裝備',
         desc: '斷電的挑高中庭深不見底，但地下美食街、精品超市與戶外專櫃裡積存著大量高級物資。',
@@ -534,6 +543,7 @@
         name: '市立圖書館總館',
         type: 'scavenge',
         dist: 1400,
+        mapAngle: 166,
         danger: 1,
         lootFocus: '低風險零件與少量飲水',
         desc: '整棟鋼骨建築異常安靜，糧食寥寥無幾，但威脅度極低且機電層能拆出不少可用零件。',
@@ -549,6 +559,7 @@
         name: '捷運地下街機房',
         type: 'landmark',
         dist: 1700,
+        mapAngle: 306,
         danger: 3,
         lootFocus: '大量物資＋可轉移為新據點',
         desc: '厚重的防爆水密門與備用發電機，易守難攻的地下堡壘。',
@@ -572,6 +583,7 @@
         name: '中正區警察分局',
         type: 'landmark',
         dist: 1900,
+        mapAngle: 250,
         danger: 3,
         lootFocus: '警械彈藥＋可轉移為堅固據點',
         desc: '設有拘留室鐵柵欄與槍械庫的混凝土建築，周邊有不少遊蕩的感染警員。',
@@ -597,6 +609,7 @@
         name: '市立聯合醫院大樓',
         type: 'landmark',
         dist: 2200,
+        mapAngle: 138,
         danger: 4,
         lootFocus: '海量藥品與糧食＋頂級據點',
         desc: '災變初期最混亂的重災區，但擁有全台北最完整的醫務室、餐廳與頂樓停機坪。',
