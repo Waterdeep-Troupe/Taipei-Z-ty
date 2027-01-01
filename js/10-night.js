@@ -339,7 +339,7 @@
       } else {
         activeSurvivors.forEach(s => {
           const before = s.stress;
-          if (!s.traumas.some(t => t.id === 'cold')) s.stress = Math.max(0, s.stress - 1);
+          if (!s.traumas.some(t => t.id === 'cold')) relieveStress(s, 1, '溫飽休息');
           if (before !== s.stress) nightSummaryLines.push(`🥫 溫飽休息：${s.name} 壓力 ${before} ➔ ${s.stress}/5`);
         });
         addEnclaveLog(`🥫 分配了 ${count} 份食物與 ${count} 份飲水，溫飽與休息使全員恢復 1 格壓力！`, 'text-emerald-300');
@@ -419,6 +419,7 @@
         GameState.phaseMinutesLeft = PHASE_TOTAL_MINUTES;
         GameState.phaseOutIds = [];
         GameState.nightStep = 'rest';
+        GameState.stressReliefToday = {};
         if (typeof applyLocationDecay === 'function') applyLocationDecay();
         renderEnclaveScreen();
         saveGame('night_settlement_complete');

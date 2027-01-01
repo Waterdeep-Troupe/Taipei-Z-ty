@@ -3,6 +3,8 @@
       renderCharCreation();
       if (typeof renderSaveBanner === 'function') renderSaveBanner();
 
+      const btnTitleChangelog = document.getElementById('btnTitleChangelog');
+      if (btnTitleChangelog) btnTitleChangelog.onclick = () => { if (typeof showChangelogModal === 'function') showChangelogModal(); };
       const btnStartGame = document.getElementById('btnStartGame');
       if (btnStartGame) {
         btnStartGame.onclick = () => {

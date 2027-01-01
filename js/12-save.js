@@ -355,6 +355,16 @@
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
       {
+        version: 'v0.1.13',
+        title: '躺平結構修復與美術修正',
+        items: [
+          '連刷同地點產量吃枯竭係數，刷超商不再是最優解',
+          'Present 同張全隊只發一次、每人一次最多覺醒一張',
+          '壓力每日回復上限 2，不再每天清零',
+          '選警察自動帶名陳建宏、走路圖放大、返程畫面往左捲、主畫面放大與更新說明按鈕'
+        ]
+      },
+      {
         version: 'v0.1.12',
         title: '主畫面與 SE 走路動畫',
         items: [
@@ -455,8 +465,7 @@
     }
 
     const btnChangelog = document.getElementById('btnShowChangelog');
-    if (btnChangelog) {
-      btnChangelog.onclick = () => {
+    window.showChangelogModal = () => {
         if (typeof SoundFX !== 'undefined') SoundFX.click();
         showModal(`
           <div class="space-y-4">
@@ -483,4 +492,4 @@
           </div>
         `);
       };
-    }
+    if (btnChangelog) btnChangelog.onclick = () => window.showChangelogModal();

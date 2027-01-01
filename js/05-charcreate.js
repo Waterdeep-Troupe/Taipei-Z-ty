@@ -36,6 +36,19 @@
         grid.appendChild(card);
       });
 
+      
+      const portrait = document.getElementById('charCreatePortrait');
+      if (portrait) {
+        if (GameState.selectedPastId === 'cop') {
+          const titleImg = document.querySelector('#screenTitle img');
+          if (titleImg && !portrait.src) portrait.src = titleImg.src;
+          portrait.style.display = 'block';
+          const nameInput = document.getElementById('inputHeroName');
+          if (nameInput && (!nameInput.value.trim() || nameInput.value.trim() === '林志豪')) nameInput.value = '陳建宏';
+        } else {
+          portrait.style.display = 'none';
+        }
+      }
       renderStatSwapGrid();
     }
 
@@ -157,10 +170,18 @@
       if (typeof initLocationPools === 'function') initLocationPools();
 
       const { heroName, past, scenario } = GameState.currentOutbreak;
+      // 選警察身分時姓名欄自動帶「陳建宏」（玩家改過名字則不覆蓋：只有姓名欄是預設值或空時才帶）
+      let finalHeroName = heroName;
+      const inputEl = document.getElementById('inputHeroName');
+      const inputVal = inputEl ? inputEl.value.trim() : '';
+      if (past.id === 'cop' && (!inputVal || inputVal === '林志豪' || inputVal === '林志宏')) {
+        finalHeroName = '陳建宏';
+      }
+
       const hero = ensureSurvivorFields({
         id: 'hero',
         isHero: true,
-        name: heroName,
+        name: finalHeroName,
         role: past.name,
         pastId: past.id,
         pastRevealed: false,

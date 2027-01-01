@@ -327,29 +327,48 @@
       ensureSurvivorFields(pc);
       let newlyUnlocked = [];
       PRESENT_CARDS.forEach(p => {
-        if (!pc.unlockedPresents.includes(p.id) && p.checkUnlock(pc.milestones)) {
-          pc.unlockedPresents.push(p.id);
+        // 同一張 Present 全隊只發一次（任一倖存者已解鎖該 id，其他人不再解鎖）
+        const alreadyUnlockedByAny = GameState.survivors.some(s => s && s.unlockedPresents && s.unlockedPresents.includes(p.id));
+        if (!alreadyUnlockedByAny && !pc.unlockedPresents.includes(p.id) && p.checkUnlock(pc.milestones)) {
           newlyUnlocked.push(p);
         }
       });
+      // 每人同時最多解鎖 1 張新 Present（一次結算多張達標只發第一張，其餘下次結算再發）
       if (newlyUnlocked.length > 0) {
+        const p = newlyUnlocked[0];
+        pc.unlockedPresents.push(p.id);
         SoundFX.triumph();
-        newlyUnlocked.forEach(p => {
-          if (!pc.presentId) {
-            pc.presentId = p.id;
-            if (typeof addEnclaveLog === 'function') {
-              addEnclaveLog(`🌟 ${pc.name} 覺醒身分【${p.name}】並自動裝配（可在 Present 分頁更換）`, 'text-amber-300 font-bold');
-            }
+        if (!pc.presentId) {
+          pc.presentId = p.id;
+          if (typeof addEnclaveLog === 'function') {
+            addEnclaveLog(`🌟 ${pc.name} 覺醒身分【${p.name}】並自動裝配（可在 Present 分頁更換）`, 'text-amber-300 font-bold');
           }
-          const msg = `🌟 【${pc.name} 覺醒 Present！】解鎖個人專屬轉職卡「${p.name} (${p.en})」— ${p.effect}`;
-          addEnclaveLog(msg, 'text-amber-300 font-black');
-          if (GameState.screen === 'expedition') appendExpLog(msg, 'text-amber-300 font-black');
-        });
+        }
+        const msg = `🌟 【${pc.name} 覺醒 Present！】解鎖個人專屬轉職卡「${p.name} (${p.en})」— ${p.effect}`;
+        addEnclaveLog(msg, 'text-amber-300 font-black');
+        if (GameState.screen === 'expedition') appendExpLog(msg, 'text-amber-300 font-black');
       }
       updateHUD();
     }
 
-    // 觸發角色裝配的 Present 主動清壓條件
+    // 壓力回復上限：新增 GameState.stressReliefToday 計數（每人），夜間結算開始時歸零。
+    function relieveStress(pc, amount, reasonLabel = '') {
+      if (!pc || pc.stress <= 0 || amount <= 0) return 0;
+      if (!GameState.stressReliefToday) GameState.stressReliefToday = {};
+      const currentRelief = GameState.stressReliefToday[pc.id] || 0;
+      const allowed = Math.max(0, 2 - currentRelief);
+      const amt = Math.min(amount, allowed);
+      if (amt > 0) {
+        pc.stress = Math.max(0, pc.stress - amt);
+        GameState.stressReliefToday[pc.id] = currentRelief + amt;
+        if (reasonLabel) {
+          const logTxt = `✨ ${pc.name} ${reasonLabel}（-${amt} 壓力，今日累計回復 ${GameState.stressReliefToday[pc.id]}/2）`;
+          if (GameState.screen === 'expedition') appendExpLog(logTxt, 'text-emerald-300 font-bold');
+          else addEnclaveLog(logTxt, 'text-emerald-300 font-bold');
+        }
+      }
+      return amt;
+    }
     function triggerPresentStressRelief(pc, triggerType, reasonLabel) {
       if (!pc || !pc.presentId || pc.stress <= 0) return;
       const map = {

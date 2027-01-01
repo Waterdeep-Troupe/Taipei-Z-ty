@@ -56,6 +56,7 @@
       locationPools: {}, // { [locId]: { food, water, meds, fuel, drops: { itemId: stock } } }
       enclaveLogs: [],
       statsSummary: { rescued: 0, expeditions: 0 },
+      stressReliefToday: {}, // { [survivorId]: count }
 
       // 遠征狀態
       expedition: null,

@@ -552,7 +552,7 @@
           const roll = drawSurvivorMove(getEffectiveStat(actor, 'survival'), actor);
           triggerPresentStressRelief(actor, 'cook', '烹飪熱食與營地修補');
           if (roll.result === 'triumph' || roll.result === 'edge') {
-            activeSurvivors.forEach(s => { s.stress = Math.max(0, s.stress - 1); });
+            activeSurvivors.forEach(s => { relieveStress(s, 1, '烹飪熱食'); });
             const brokenVeh = GameState.vehicles.find(v => v.broken);
             if (brokenVeh) {
               brokenVeh.broken = false;
@@ -574,7 +574,7 @@
           const roll = drawSurvivorMove(getEffectiveStat(actor, 'soul'), actor);
           if (roll.result === 'triumph' || roll.result === 'edge') {
             activeSurvivors.forEach(s => {
-              if (!s.traumas.some(t => t.id === 'cold')) s.stress = Math.max(0, s.stress - 1);
+              if (!s.traumas.some(t => t.id === 'cold')) relieveStress(s, 1, '談心療傷');
             });
             triggerPresentStressRelief(actor, 'open_up', '深度談心安撫同伴');
             const hero = GameState.survivors[0];

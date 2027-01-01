@@ -233,13 +233,13 @@
       // 徒步小隊像素角色
       exp.squad.forEach((member, idx) => {
         // 隊員間距 34px
-        const px = baseX - idx * 34;
+        const px = baseX - idx * 44;
         const isPoint = member.id === exp.plan.pointPersonId;
         const name = member.name || '';
 
         // 檢查是否使用 SE 走路圖 (陳建宏 / 陳佳蓉)
         let seFile = null;
-        if (name.includes('陳建宏')) {
+        if (name.includes('陳建宏') || member.pastId === 'cop') {
           seFile = 'walk-chen-jianhong-se.png';
         } else if (name.includes('陳佳蓉')) {
           seFile = 'walk-chen-jiarong-se.png';
@@ -249,8 +249,8 @@
           const img = getSeImage(seFile);
           // 每位隊員幀相位錯開 2 幀避免同步： (frameIndex + idx * 2) % 8
           const memberFrame = (frameIndex + idx * 2) % 8;
-          const drawH = 56;
-          const drawW = 56;
+          const drawH = 76;
+          const drawW = 76;
           // 繪製時往上補 (128-114)/128*56 ≈ 6.125px，讓腳踩在 groundY
           const offsetUp = Math.round((128 - 114) / 128 * drawH);
           const py = groundY - drawH + offsetUp;

@@ -135,7 +135,12 @@
       const pool = GameState.locationPools && GameState.locationPools[loc.id];
       const usedKg = getCurrentCarryKg(exp.loot);
       let remainingKg = Math.max(0, Math.round((exp.maxCarry - usedKg) * 10) / 10);
-      const roundWeightCap = Math.round((exp.maxCarry * coeff * LOOT_ROUND_SCALE) * 1000) / 1000;
+      const _pool0 = GameState.locationPools && GameState.locationPools[loc.id];
+      const _initTotal = loc.pool ? (loc.pool.food||0)+(loc.pool.water||0)+(loc.pool.meds||0)+(loc.pool.fuel||0) : 0;
+      const _curTotal = _pool0 ? (_pool0.food||0)+(_pool0.water||0)+(_pool0.meds||0)+(_pool0.fuel||0) : 0;
+      const depletionFactor = _initTotal > 0 ? Math.max(0.15, Math.min(1, _curTotal / _initTotal)) : 1;
+      exp._lastDepletionFactor = depletionFactor;
+      const roundWeightCap = Math.round((exp.maxCarry * coeff * depletionFactor * LOOT_ROUND_SCALE) * 1000) / 1000;
       let roundBudget = Math.min(remainingKg, roundWeightCap);
 
       const gained = { food: 0, water: 0, meds: 0, fuel: 0, defense: 0 };
@@ -333,7 +338,7 @@
       });
 
       if (exp.stage === 'outbound' || exp.stage === 'inbound') {
-        exp.scrollX += baseSpeed * 0.8 * dt;
+        exp.scrollX += (exp.stage === 'inbound' ? -1 : 1) * baseSpeed * 0.8 * dt;
         exp.currentDist += baseSpeed * dt;
 
         // 檢查是否觸發街區隨機遇敵 / 倖存者 / 路障
@@ -1119,7 +1124,7 @@
       if (gainTags.length > 0) {
         spawnCanvasPopup(addedUnits > 0 ? `+${addedUnits} 物資!` : `+${roundGear} 零件!`, '#fbbf24');
         appendExpLog(
-          `🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 ${coeff.toFixed(2)}｜耗時 ${roundScavengeMin} 分）：${gainTags.join(' ')}`,
+          `🔦 領隊 ${leader.name} 搜索【${roomName}】（抽 ${drawCount} 張｜係數 ${(coeff * (exp._lastDepletionFactor ?? 1)).toFixed(2)}｜耗時 ${roundScavengeMin} 分）：${gainTags.join(' ')}`,
           'text-emerald-400 font-bold'
         );
       } else {
