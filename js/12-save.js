@@ -355,7 +355,7 @@
     // 更新內容視窗（與存檔系統同置於 js/12-save.js）
     const TPZ_CHANGELOG = [
       {
-        version: 'v0.1.13',
+        version: 'v0.1.14', title: '室內搜刮人物圖', items: ['室內搜刮畫面陳建宏/陳佳蓉改用 SE 走路圖，不再是小方塊'] }, { version: 'v0.1.13',
         title: '躺平結構修復與美術修正',
         items: [
           '連刷同地點產量吃枯竭係數，刷超商不再是最優解',

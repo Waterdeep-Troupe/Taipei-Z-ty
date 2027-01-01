@@ -345,13 +345,27 @@
       ctx.closePath();
       ctx.fill();
 
-      // 搜索人員剪影
-      ctx.fillStyle = '#d97706';
-      ctx.fillRect(beamX - 6, floorY - 14, 7, 9);
-      ctx.fillStyle = '#fde68a';
-      ctx.fillRect(beamX - 6, floorY - 19, 7, 5);
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(beamX - 5, floorY - 5, 5, 5);
+      // 搜索人員（SE 走路圖優先，無圖才用剪影）
+      const indoorFrame = Math.floor(performance.now() / 140) % 8;
+      (exp.squad || []).forEach((member, idx) => {
+        const name = member.name || '';
+        let seFile = null;
+        if (name.includes('陳建宏') || member.pastId === 'cop') seFile = 'walk-chen-jianhong-se.png';
+        else if (name.includes('陳佳蓉')) seFile = 'walk-chen-jiarong-se.png';
+        const mx = beamX - idx * 44;
+        const img = seFile ? getSeImage(seFile) : null;
+        if (img && img.complete && img.naturalWidth > 0) {
+          const mf = (indoorFrame + idx * 2) % 8;
+          ctx.drawImage(img, mf * 128, 0, 128, 128, mx - 38, floorY - 76 + 8, 76, 76);
+        } else {
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(mx - 6, floorY - 14, 7, 9);
+          ctx.fillStyle = '#fde68a';
+          ctx.fillRect(mx - 6, floorY - 19, 7, 5);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(mx - 5, floorY - 5, 5, 5);
+        }
+      });
 
       if (exp.floatingTexts && exp.floatingTexts.length > 0) {
         ctx.font = 'bold 10px sans-serif';
