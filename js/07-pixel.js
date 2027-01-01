@@ -185,6 +185,17 @@
       });
     }
 
+    // 預載 SE 走路圖 strip
+    const _seImages = {};
+    function getSeImage(name) {
+      if (!_seImages[name]) {
+        const img = new Image();
+        img.src = (typeof TPZ_WALK_SPRITES !== "undefined" && TPZ_WALK_SPRITES[name]) || ("assets/" + name);
+        _seImages[name] = img;
+      }
+      return _seImages[name];
+    }
+
     function drawPixelSquad(ctx, exp, groundY) {
       const baseX = Math.floor(ctx.canvas.width * 0.32);
       const bob = Math.floor(Math.abs(Math.sin(exp.walkCycle)) * 2);
@@ -215,28 +226,89 @@
         return;
       }
 
+      // 是否為返程 (inbound)
+      const isInbound = exp.stage === 'inbound';
+      const frameIndex = Math.floor(performance.now() / 140) % 8;
+
       // 徒步小隊像素角色
       exp.squad.forEach((member, idx) => {
-        const px = baseX - idx * 14;
-        const py = groundY - ((idx % 2 === 0) ? bob : (2 - bob));
+        // 隊員間距 34px
+        const px = baseX - idx * 34;
         const isPoint = member.id === exp.plan.pointPersonId;
+        const name = member.name || '';
 
-        ctx.fillStyle = isPoint ? '#dc2626' : '#3b82f6';
-        ctx.fillRect(px + 2, py - 12, 6, 7);
-        ctx.fillStyle = '#fde68a';
-        ctx.fillRect(px + 2, py - 17, 6, 5);
-        ctx.fillStyle = '#1f2937';
-        ctx.fillRect(px + 2, py - 5, 2, 5);
-        ctx.fillRect(px + 6, py - 5, 2, 5);
+        // 檢查是否使用 SE 走路圖 (陳建宏 / 陳佳蓉)
+        let seFile = null;
+        if (name.includes('陳建宏')) {
+          seFile = 'walk-chen-jianhong-se.png';
+        } else if (name.includes('陳佳蓉')) {
+          seFile = 'walk-chen-jiarong-se.png';
+        }
 
-        if (isPoint) {
-          ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
-          ctx.beginPath();
-          ctx.moveTo(px + 8, py - 10);
-          ctx.lineTo(px + 68, py - 24);
-          ctx.lineTo(px + 68, py + 2);
-          ctx.closePath();
-          ctx.fill();
+        if (seFile) {
+          const img = getSeImage(seFile);
+          // 每位隊員幀相位錯開 2 幀避免同步： (frameIndex + idx * 2) % 8
+          const memberFrame = (frameIndex + idx * 2) % 8;
+          const drawH = 56;
+          const drawW = 56;
+          // 繪製時往上補 (128-114)/128*56 ≈ 6.125px，讓腳踩在 groundY
+          const offsetUp = Math.round((128 - 114) / 128 * drawH);
+          const py = groundY - drawH + offsetUp;
+
+          ctx.save();
+          if (isInbound) {
+            // 返程鏡像翻轉：以角色中心點水平翻轉
+            ctx.translate(px + drawW / 2, 0);
+            ctx.scale(-1, 1);
+            ctx.translate(-(px + drawW / 2), 0);
+          }
+
+          if (img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(
+              img,
+              memberFrame * 128, 0, 128, 128,
+              px, py, drawW, drawH
+            );
+          } else {
+            // 未載入完成時 fallback 色塊
+            ctx.fillStyle = isPoint ? '#dc2626' : '#3b82f6';
+            ctx.fillRect(px + 2, py + drawH - 19, 12, 19);
+          }
+          ctx.restore();
+
+          // 光錐處理：尖兵是 sprite 時光錐起點改 sprite 前方
+          if (isPoint) {
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
+            ctx.beginPath();
+            const beamStartX = isInbound ? px : px + drawW;
+            const beamYCenter = py + Math.floor(drawH / 2);
+            ctx.moveTo(beamStartX, beamYCenter - 4);
+            ctx.lineTo(beamStartX + (isInbound ? -60 : 60), beamYCenter - 18);
+            ctx.lineTo(beamStartX + (isInbound ? -60 : 60), beamYCenter + 18);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+        } else {
+          // 其他隊員維持現有色塊畫法
+          const py = groundY - ((idx % 2 === 0) ? bob : (2 - bob));
+          ctx.fillStyle = isPoint ? '#dc2626' : '#3b82f6';
+          ctx.fillRect(px + 2, py - 12, 6, 7);
+          ctx.fillStyle = '#fde68a';
+          ctx.fillRect(px + 2, py - 17, 6, 5);
+          ctx.fillStyle = '#1f2937';
+          ctx.fillRect(px + 2, py - 5, 2, 5);
+          ctx.fillRect(px + 6, py - 5, 2, 5);
+
+          if (isPoint) {
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
+            ctx.beginPath();
+            ctx.moveTo(px + 8, py - 10);
+            ctx.lineTo(px + 68, py - 24);
+            ctx.lineTo(px + 68, py + 2);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
       });
     }

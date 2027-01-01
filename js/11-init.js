@@ -2,6 +2,17 @@
     window.addEventListener('DOMContentLoaded', () => {
       renderCharCreation();
       if (typeof renderSaveBanner === 'function') renderSaveBanner();
+
+      const btnStartGame = document.getElementById('btnStartGame');
+      if (btnStartGame) {
+        btnStartGame.onclick = () => {
+          if (typeof SoundFX !== 'undefined') SoundFX.click();
+          const titleEl = document.getElementById('screenTitle');
+          if (titleEl) {
+            titleEl.style.display = 'none';
+          }
+        };
+      }
     });
 
     window.addEventListener('beforeunload', (e) => {
