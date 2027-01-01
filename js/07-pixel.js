@@ -196,6 +196,27 @@
       return _seImages[name];
     }
 
+    // 無圖 NPC：簡單色塊小人（與 SE 圖同高級距）
+    function drawBlockPerson(ctx, cx, groundY, height, idx, phase) {
+      const palette = ['#3b82f6','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2'];
+      const shirt = palette[idx % palette.length];
+      const headH = Math.round(height * 0.16), headW = Math.round(height * 0.15);
+      const torsoH = Math.round(height * 0.38), torsoW = Math.round(height * 0.20);
+      const legH = height - headH - torsoH;
+      const swing = Math.round(Math.sin(phase) * height * 0.05);
+      ctx.fillStyle = '#f2c79b';
+      ctx.fillRect(cx - headW/2, groundY - height, headW, headH);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(cx - headW/2, groundY - height, headW, Math.round(headH*0.35));
+      ctx.fillStyle = shirt;
+      ctx.fillRect(cx - torsoW/2, groundY - height + headH, torsoW, torsoH);
+      ctx.fillRect(cx - torsoW/2 - Math.round(height*0.07), groundY - height + headH + swing, Math.round(height*0.07), Math.round(torsoH*0.85));
+      ctx.fillRect(cx + torsoW/2, groundY - height + headH - swing, Math.round(height*0.07), Math.round(torsoH*0.85));
+      ctx.fillStyle = '#273449';
+      ctx.fillRect(cx - Math.round(torsoW*0.38) + swing, groundY - legH, Math.round(torsoW*0.30), legH);
+      ctx.fillRect(cx + Math.round(torsoW*0.08) - swing, groundY - legH, Math.round(torsoW*0.30), legH);
+    }
+
     function drawPixelSquad(ctx, exp, groundY) {
       const baseX = Math.floor(ctx.canvas.width * 0.32);
       const bob = Math.floor(Math.abs(Math.sin(exp.walkCycle)) * 2);
@@ -233,7 +254,7 @@
       // 徒步小隊像素角色
       exp.squad.forEach((member, idx) => {
         // 隊員間距 34px
-        const px = baseX - idx * 44;
+        const px = baseX - idx * 60;
         const isPoint = member.id === exp.plan.pointPersonId;
         const name = member.name || '';
 
@@ -249,8 +270,8 @@
           const img = getSeImage(seFile);
           // 每位隊員幀相位錯開 2 幀避免同步： (frameIndex + idx * 2) % 8
           const memberFrame = (frameIndex + idx * 2) % 8;
-          const drawH = 76;
-          const drawW = 76;
+          const drawH = 104;
+          const drawW = 104;
           // 繪製時往上補 (128-114)/128*56 ≈ 6.125px，讓腳踩在 groundY
           const offsetUp = Math.round((128 - 114) / 128 * drawH);
           const py = groundY - drawH + offsetUp;
@@ -271,8 +292,7 @@
             );
           } else {
             // 未載入完成時 fallback 色塊
-            ctx.fillStyle = isPoint ? '#dc2626' : '#3b82f6';
-            ctx.fillRect(px + 2, py + drawH - 19, 12, 19);
+            drawBlockPerson(ctx, px + drawW/2, groundY, 64, idx, exp.walkCycle * 2 + idx);
           }
           ctx.restore();
 
@@ -291,21 +311,15 @@
 
         } else {
           // 其他隊員維持現有色塊畫法
-          const py = groundY - ((idx % 2 === 0) ? bob : (2 - bob));
-          ctx.fillStyle = isPoint ? '#dc2626' : '#3b82f6';
-          ctx.fillRect(px + 2, py - 12, 6, 7);
-          ctx.fillStyle = '#fde68a';
-          ctx.fillRect(px + 2, py - 17, 6, 5);
-          ctx.fillStyle = '#1f2937';
-          ctx.fillRect(px + 2, py - 5, 2, 5);
-          ctx.fillRect(px + 6, py - 5, 2, 5);
+          const py = groundY;
+          drawBlockPerson(ctx, px + 30, groundY, 64, idx, exp.walkCycle * 2 + idx * 1.7);
 
           if (isPoint) {
             ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
             ctx.beginPath();
-            ctx.moveTo(px + 8, py - 10);
-            ctx.lineTo(px + 68, py - 24);
-            ctx.lineTo(px + 68, py + 2);
+            ctx.moveTo(px + 48, py - 52);
+            ctx.lineTo(px + 118, py - 72);
+            ctx.lineTo(px + 118, py - 28);
             ctx.closePath();
             ctx.fill();
           }
@@ -352,18 +366,13 @@
         let seFile = null;
         if (name.includes('陳建宏') || member.pastId === 'cop') seFile = 'walk-chen-jianhong-se.png';
         else if (name.includes('陳佳蓉')) seFile = 'walk-chen-jiarong-se.png';
-        const mx = beamX - idx * 44;
+        const mx = beamX - idx * 60;
         const img = seFile ? getSeImage(seFile) : null;
         if (img && img.complete && img.naturalWidth > 0) {
           const mf = (indoorFrame + idx * 2) % 8;
-          ctx.drawImage(img, mf * 128, 0, 128, 128, mx - 38, floorY - 76 + 8, 76, 76);
+          ctx.drawImage(img, mf * 128, 0, 128, 128, mx - 52, floorY - 104 + 11, 104, 104);
         } else {
-          ctx.fillStyle = '#d97706';
-          ctx.fillRect(mx - 6, floorY - 14, 7, 9);
-          ctx.fillStyle = '#fde68a';
-          ctx.fillRect(mx - 6, floorY - 19, 7, 5);
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(mx - 5, floorY - 5, 5, 5);
+          drawBlockPerson(ctx, mx, floorY, 64, idx, performance.now() / 220 + idx * 1.7);
         }
       });
 

@@ -291,8 +291,8 @@
       function resizeCanvas() {
         const rect = canvas.parentElement.getBoundingClientRect();
         // 使用低解析度像素比例創造道地像素風
-        canvas.width = Math.max(480, Math.floor(rect.width / 2));
-        canvas.height = Math.max(180, Math.floor(rect.height / 2));
+        canvas.width = Math.max(240, Math.floor(rect.width / 2));
+        canvas.height = Math.max(120, Math.floor(rect.height / 2));
       }
       resizeCanvas();
 
